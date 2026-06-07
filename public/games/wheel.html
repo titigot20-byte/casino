@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"><title>Roue de la Fortune</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/game-base.css">
+<style>canvas{display:block;margin:0 auto;}</style>
+</head>
+<body>
+<div class="game-title">🎡 Roue de la Fortune</div>
+<div class="game-subtitle">8 sections — jusqu'à ×10</div>
+<div class="bet-panel">
+  <div><label>Mise</label><input class="bet-input" type="number" id="bet" min="0.1" step="0.5" value="1"></div>
+  <div class="quick-bets"><button class="qb" onclick="b(1)">1€</button><button class="qb" onclick="b(5)">5€</button><button class="qb" onclick="b(10)">10€</button></div>
+  <div class="balance-tag">Solde : <span class="sdk-balance">0.00€</span></div>
+</div>
+<div id="result" class="result-toast result-idle">Tournez la roue !</div>
+<canvas id="c" width="320" height="320"></canvas>
+<button class="btn-bet" onclick="spinW()" style="display:block;margin:12px auto" id="spin-w">TOURNER</button>
+<script src="/js/sdk.js"></script>
+<script>
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+const SEGMENTS=[{label:'×10',mult:10,color:'#c9a84c'},{label:'×0.5',mult:0.5,color:'#e63946'},{label:'×3',mult:3,color:'#2dc653'},{label:'×0',mult:0,color:'#1a1a2e'},{label:'×2',mult:2,color:'#4488ff'},{label:'×0',mult:0,color:'#1a1a2e'},{label:'×5',mult:5,color:'#9b59b6'},{label:'×1',mult:1,color:'#27ae60'}];
+const N=SEGMENTS.length,slice=Math.PI*2/N;
+let angle=0,spinning=false;
+function draw(a){
+  const W=canvas.width,H=canvas.height,cx=W/2,cy=H/2,R=W/2-12;
+  ctx.clearRect(0,0,W,H);
+  SEGMENTS.forEach((s,i)=>{
+    const start=a+i*slice;
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.arc(cx,cy,R,start,start+slice);ctx.closePath();
+    ctx.fillStyle=s.color;ctx.fill();ctx.strokeStyle='rgba(255,255,255,0.2)';ctx.lineWidth=2;ctx.stroke();
+    ctx.save();ctx.translate(cx,cy);ctx.rotate(start+slice/2);
+    ctx.fillStyle='white';ctx.font='bold 14px Cinzel';ctx.textAlign='center';ctx.fillText(s.label,R*0.65,5);
+    ctx.restore();
+  });
+  ctx.beginPath();ctx.arc(cx,cy,20,0,Math.PI*2);ctx.fillStyle=var_gold;ctx.fill();
+  // Arrow
+  ctx.beginPath();ctx.moveTo(cx+R+4,cy);ctx.lineTo(cx+R-14,cy-8);ctx.lineTo(cx+R-14,cy+8);ctx.closePath();ctx.fillStyle='white';ctx.fill();
+}
+const var_gold='#c9a84c';
+draw(0);
+function b(v){document.getElementById('bet').value=v;}
+async function spinW(){
+  if(spinning)return;
+  const bet=parseFloat(document.getElementById('bet').value);
+  if(!bet||bet>CasinoSDK.getBalance()){showR('Solde insuffisant',false);return;}
+  spinning=true;document.getElementById('spin-w').disabled=true;
+  const result=Math.floor(Math.random()*N);
+  const targetAngle=-(result*slice)+(Math.PI/2)-slice/2;
+  const spins=5+Math.random()*3;
+  const finalAngle=targetAngle-spins*Math.PI*2;
+  const start=angle,dur=3500,startTime=Date.now();
+  function anim(){
+    const t=Math.min((Date.now()-startTime)/dur,1),ease=1-Math.pow(1-t,4);
+    angle=start+(finalAngle-start)*ease;draw(angle);
+    if(t<1){requestAnimationFrame(anim);return;}
+    const seg=SEGMENTS[result],mult=seg.mult;
+    CasinoSDK.placeBet('wheel',bet,mult>0?'win':'lose',mult).then(r=>{
+      if(mult>0)showR(`${seg.label} — +${r.winAmount.toFixed(2)}€`,true);
+      else showR(`${seg.label} — Perdu ${bet.toFixed(2)}€`,false);
+    });
+    spinning=false;document.getElementById('spin-w').disabled=false;
+  }
+  requestAnimationFrame(anim);
+}
+function showR(m,w){const r=document.getElementById('result');r.textContent=m;r.className='result-toast '+(w===true?'result-win':w===false?'result-lose':'result-idle');}
+</script>
+</body></html>

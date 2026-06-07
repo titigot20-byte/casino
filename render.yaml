@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: casino-online
+    env: node
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: MONGODB_URI
+        value: mongodb+srv://admin:uDec4FFq8au0TkIL@casoni.q5vii9t.mongodb.net/?appName=casoni
+      - key: JWT_SECRET
+        generateValue: true
+      - key: NOWPAYMENTS_API_KEY
+        sync: false
+      - key: PAYPAL_EMAIL
+        sync: false
+      - key: BASE_URL
+        sync: false

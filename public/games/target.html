@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"><title>Cible Mouvante</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/game-base.css">
+<style>
+#target-area{width:100%;max-width:500px;height:280px;background:rgba(0,0,0,0.4);border:1px solid var(--border);border-radius:14px;position:relative;overflow:hidden;cursor:crosshair;margin:0 auto 12px;}
+#target{position:absolute;cursor:crosshair;transition:none;}
+.ring{position:absolute;border-radius:50%;border:2px solid;transform:translate(-50%,-50%);}
+</style>
+</head>
+<body>
+<div class="game-title">🎯 Cible Mouvante</div>
+<div class="game-subtitle">Visez le centre — Plus proche = Plus de gains</div>
+<div class="bet-panel">
+  <div><label>Mise</label><input class="bet-input" type="number" id="bet" min="0.1" step="0.5" value="1"></div>
+  <div class="quick-bets"><button class="qb" onclick="b(1)">1€</button><button class="qb" onclick="b(5)">5€</button></div>
+  <div class="balance-tag">Solde : <span class="sdk-balance">0.00€</span></div>
+</div>
+<div id="result" class="result-toast result-idle">Cliquez sur la cible !</div>
+<div id="target-area">
+  <div id="target">
+    <div class="ring" style="width:80px;height:80px;border-color:rgba(230,57,70,0.8);left:40px;top:40px;"></div>
+    <div class="ring" style="width:54px;height:54px;border-color:rgba(255,255,255,0.6);left:40px;top:40px;"></div>
+    <div class="ring" style="width:28px;height:28px;border-color:rgba(201,168,76,0.9);left:40px;top:40px;background:rgba(201,168,76,0.2)"></div>
+  </div>
+</div>
+<button class="btn-bet" onclick="toggleMove()" id="move-btn" style="display:block;margin:0 auto">▶ DÉMARRER</button>
+<script src="/js/sdk.js"></script>
+<script>
+let moving=false,animFrame=null,tx=200,ty=140,vx=2.5,vy=1.8,active=false;
+const area=document.getElementById('target-area'),tgt=document.getElementById('target');
+function b(v){document.getElementById('bet').value=v;}
+function toggleMove(){
+  if(!moving){moving=true;active=true;document.getElementById('move-btn').textContent='⏹ ARRÊTER';moveTgt();}
+  else{moving=false;active=false;cancelAnimationFrame(animFrame);document.getElementById('move-btn').textContent='▶ DÉMARRER';}
+}
+function moveTgt(){
+  const aw=area.offsetWidth,ah=area.offsetHeight;
+  tx+=vx;ty+=vy;
+  if(tx<=40||tx>=aw-40)vx*=-1;if(ty<=40||ty>=ah-40)vy*=-1;
+  tgt.style.left=(tx-40)+'px';tgt.style.top=(ty-40)+'px';
+  if(moving)animFrame=requestAnimationFrame(moveTgt);
+}
+area.addEventListener('click',async e=>{
+  if(!active)return;
+  const bet=parseFloat(document.getElementById('bet').value);
+  if(!bet||bet>CasinoSDK.getBalance()){showR('Solde insuffisant',false);return;}
+  const rect=area.getBoundingClientRect();
+  const cx=e.clientX-rect.left,cy=e.clientY-rect.top;
+  const dist=Math.sqrt((cx-tx)**2+(cy-ty)**2);
+  let mult,msg;
+  if(dist<14){mult=10;msg='🎯 BULLSEYE !';}
+  else if(dist<27){mult=5;msg='🎯 Centre !';}
+  else if(dist<40){mult=3;msg='⭕ Proche !';}
+  else if(dist<60){mult=1.5;msg='📍 Touché !';}
+  else{mult=0;msg='❌ Manqué !';}
+  const r=await CasinoSDK.placeBet('target',bet,mult>0?'win':'lose',mult);
+  if(mult>0)showR(`${msg} ×${mult} +${r.winAmount.toFixed(2)}€`,true);
+  else showR(msg,false);
+});
+function showR(m,w){const r=document.getElementById('result');r.textContent=m;r.className='result-toast '+(w===true?'result-win':w===false?'result-lose':'result-idle');}
+</script>
+</body></html>

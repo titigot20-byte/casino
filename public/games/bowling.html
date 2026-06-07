@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"><title>Bowling</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/game-base.css">
+<style>
+canvas{display:block;margin:0 auto;background:#0a0a14;border-radius:12px;}
+</style>
+</head>
+<body>
+<div class="game-title">🎳 Bowling</div>
+<div class="game-subtitle">Strike = ×10 | Spare = ×3 | Touché = ×1.5</div>
+<div class="bet-panel">
+  <div><label>Mise</label><input class="bet-input" type="number" id="bet" min="0.1" step="0.5" value="1"></div>
+  <div class="quick-bets"><button class="qb" onclick="b(1)">1€</button><button class="qb" onclick="b(5)">5€</button></div>
+  <div class="balance-tag">Solde : <span class="sdk-balance">0.00€</span></div>
+</div>
+<div id="result" class="result-toast result-idle">Lancez la boule !</div>
+<canvas id="c" width="400" height="300"></canvas>
+<div style="text-align:center;margin:12px 0;">
+  <input type="range" id="aim" min="0" max="100" value="50" style="width:200px;accent-color:var(--gold)">
+  <div style="font-size:0.75rem;color:var(--muted);margin-top:4px;">Visée</div>
+</div>
+<button class="btn-bet" onclick="throwBall()" id="throw-btn" style="display:block;margin:0 auto">🎳 LANCER</button>
+<script src="/js/sdk.js"></script>
+<script>
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+const W=canvas.width,H=canvas.height;
+let pins=buildPins(),ball=null,animFrame=null,throwing=false;
+function buildPins(){
+  const p=[];const rows=[[W/2],[W/2-20,W/2+20],[W/2-40,W/2,W/2+40],[W/2-60,W/2-20,W/2+20,W/2+60]];
+  rows.forEach((row,r)=>row.forEach(x=>p.push({x,y:60+r*36,alive:true})));
+  return p;
+}
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  // Lane
+  ctx.fillStyle='#2a1a06';ctx.fillRect(80,0,W-160,H);
+  ctx.fillStyle='rgba(255,255,255,0.05)';ctx.fillRect(82,0,4,H);ctx.fillRect(W-86,0,4,H);
+  // Pins
+  pins.forEach(p=>{if(!p.alive)return;ctx.beginPath();ctx.arc(p.x,p.y,10,0,Math.PI*2);ctx.fillStyle='white';ctx.fill();ctx.strokeStyle='#aaa';ctx.lineWidth=2;ctx.stroke();});
+  // Ball
+  if(ball){ctx.beginPath();ctx.arc(ball.x,ball.y,18,0,Math.PI*2);ctx.fillStyle='#c9a84c';ctx.fill();ctx.beginPath();ctx.arc(ball.x-5,ball.y-5,5,0,Math.PI*2);ctx.fillStyle='rgba(0,0,0,0.3)';ctx.fill();}
+}
+draw();
+function b(v){document.getElementById('bet').value=v;}
+async function throwBall(){
+  if(throwing)return;
+  const bet=parseFloat(document.getElementById('bet').value);
+  if(!bet||bet>CasinoSDK.getBalance()){showR('Solde insuffisant',false);return;}
+  throwing=true;document.getElementById('throw-btn').disabled=true;
+  const aim=(parseInt(document.getElementById('aim').value)-50)/50;
+  const skill=Math.random()*0.8;
+  const acc=aim+skill*(Math.random()-0.5)*0.5;
+  ball={x:W/2+acc*60,y:H-30};
+  const tx=W/2+(Math.random()-0.5)*20,ty=60;
+  const startY=ball.y;
+  function anim(){
+    const t=1-(ball.y-ty)/(startY-ty);
+    if(t<1){ball.y-=5;ball.x+=(tx-ball.x)*0.04;draw();animFrame=requestAnimationFrame(anim);return;}
+    // Check pin hits
+    let knocked=0;
+    pins.forEach(p=>{if(Math.abs(p.x-ball.x)<24)p.alive=false,knocked++;});
+    draw();
+    const total=pins.length;
+    const down=pins.filter(p=>!p.alive).length;
+    let mult=0,msg;
+    if(down===total){mult=10;msg='🎳 STRIKE !';}
+    else if(down>=total-1){mult=3;msg='👍 SPARE !';}
+    else if(down>0){mult=1.5;msg=`${down} quilles !`;}
+    else{mult=0;msg='Raté !';}
+    CasinoSDK.placeBet('bowling',bet,mult>0?'win':'lose',mult).then(r=>{
+      if(mult>0)showR(`${msg} ×${mult} +${r.winAmount.toFixed(2)}€`,true);
+      else showR('Raté !',false);
+    });
+    setTimeout(()=>{pins=buildPins();ball=null;draw();throwing=false;document.getElementById('throw-btn').disabled=false;},2000);
+  }
+  animFrame=requestAnimationFrame(anim);
+}
+function showR(m,w){const r=document.getElementById('result');r.textContent=m;r.className='result-toast '+(w===true?'result-win':w===false?'result-lose':'result-idle');}
+</script>
+</body></html>

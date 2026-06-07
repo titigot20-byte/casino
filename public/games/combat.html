@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"><title>Combat</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/game-base.css">
+<style>
+.arena{background:radial-gradient(ellipse,#1a0a0a,#080404);border:1px solid var(--border);border-radius:16px;padding:24px;max-width:460px;width:100%;margin:0 auto 12px;text-align:center;}
+.fighters{display:flex;justify-content:space-around;align-items:flex-end;margin-bottom:16px;}
+.fighter{text-align:center;}
+.fighter-emoji{font-size:3.5rem;display:block;transition:all 0.2s;}
+.fighter-name{font-size:0.75rem;color:var(--muted);margin-top:4px;}
+.hp-bar{width:120px;height:8px;background:rgba(255,255,255,0.1);border-radius:4px;margin:6px auto;}
+.hp-fill{height:100%;border-radius:4px;background:var(--green);transition:width 0.3s;}
+.vs{font-family:'Cinzel',serif;font-size:2rem;color:var(--red);font-weight:900;}
+.moves{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:12px;}
+.move-btn{padding:8px 16px;border-radius:8px;background:rgba(255,255,255,0.05);border:1px solid var(--border);color:var(--text);cursor:pointer;font-size:0.82rem;transition:all 0.2s;}
+.move-btn:hover:not(:disabled){background:rgba(201,168,76,0.15);border-color:var(--gold);color:var(--gold);}
+.move-btn:disabled{opacity:0.4;cursor:not-allowed;}
+.log{font-size:0.78rem;color:var(--muted);min-height:30px;margin-top:8px;}
+</style>
+</head>
+<body>
+<div class="game-title">⚔️ Combat</div>
+<div class="game-subtitle">Attaque, Défense ou Magie — Stratégie vs Chance</div>
+<div class="bet-panel">
+  <div><label>Mise</label><input class="bet-input" type="number" id="bet" min="0.1" step="0.5" value="1"></div>
+  <div class="quick-bets"><button class="qb" onclick="b(1)">1€</button><button class="qb" onclick="b(5)">5€</button></div>
+  <div class="balance-tag">Solde : <span class="sdk-balance">0.00€</span></div>
+</div>
+<div id="result" class="result-toast result-idle">Démarrez un combat !</div>
+<div class="arena">
+  <div class="fighters">
+    <div class="fighter"><span class="fighter-emoji" id="p-emoji">🧙</span><div class="hp-bar"><div class="hp-fill" id="p-hp" style="width:100%"></div></div><div class="fighter-name">Vous</div></div>
+    <div class="vs">VS</div>
+    <div class="fighter"><span class="fighter-emoji" id="e-emoji">🐉</span><div class="hp-bar"><div class="hp-fill" id="e-hp" style="width:100%"></div></div><div class="fighter-name">Boss</div></div>
+  </div>
+  <div class="log" id="log">Choisissez votre action</div>
+</div>
+<div class="moves">
+  <button class="move-btn" id="atk" onclick="move('atk')">⚔️ Attaque (×2)</button>
+  <button class="move-btn" id="def" onclick="move('def')">🛡️ Défense (×1.5)</button>
+  <button class="move-btn" id="magic" onclick="move('magic')">✨ Magie (×3 rare)</button>
+  <button class="move-btn" onclick="startCombat()" style="background:linear-gradient(135deg,var(--gold),#a07830);color:#0c0a06;border:none;font-family:'Cinzel',serif;font-weight:700">NOUVEAU COMBAT</button>
+</div>
+<script src="/js/sdk.js"></script>
+<script>
+let pHp=100,eHp=100,active=false,bet=0,round=0;
+function b(v){document.getElementById('bet').value=v;}
+function startCombat(){
+  bet=parseFloat(document.getElementById('bet').value);
+  if(!bet||bet>CasinoSDK.getBalance()){showR('Solde insuffisant',false);return;}
+  pHp=100;eHp=100;round=0;active=true;
+  updateBars();setMoves(false);showR('Combat démarré ! Choisissez votre action',null);
+  document.getElementById('log').textContent='⚔️ Le boss vous défie !';
+}
+function setMoves(disabled){['atk','def','magic'].forEach(id=>document.getElementById(id).disabled=disabled);}
+async function move(type){
+  if(!active)return;round++;
+  // Player action
+  let pDmg=0,eDmg=0,log='';
+  const roll=Math.random();
+  if(type==='atk'){eDmg=Math.floor(15+roll*20);log=`⚔️ Vous attaquez pour ${eDmg}dg`;}
+  else if(type==='def'){eDmg=Math.floor(5+roll*10);pDmg=Math.max(0,Math.floor(pDmg-10));log=`🛡️ Défense — ${eDmg}dg au boss`;}
+  else{if(roll>0.6){eDmg=Math.floor(35+roll*30);log=`✨ Magie puissante ! ${eDmg}dg`;}else{eDmg=2;log=`✨ Magie ratée... ${eDmg}dg`;}}
+  // Boss retaliation
+  const bossRoll=Math.random();
+  if(type!=='def'){pDmg=Math.floor(10+bossRoll*20);}else{pDmg=Math.floor(3+bossRoll*8);}
+  eHp=Math.max(0,eHp-eDmg);pHp=Math.max(0,pHp-pDmg);
+  document.getElementById('log').textContent=log+(pDmg>0?` | 🐉 Boss: ${pDmg}dg`:'');
+  updateBars();setMoves(true);
+  await sleep(800);setMoves(false);
+  if(eHp<=0||pHp<=0){await endCombat();return;}
+}
+async function endCombat(){
+  active=false;setMoves(true);
+  const win=pHp>eHp;
+  const mult=win?2:0;
+  const r=await CasinoSDK.placeBet('combat',bet,win?'win':'lose',mult);
+  if(win)showR(`🏆 Victoire ! +${r.winAmount.toFixed(2)}€`,true);
+  else showR(`💀 Défaite ! Perdu ${bet.toFixed(2)}€`,false);
+}
+function updateBars(){
+  document.getElementById('p-hp').style.width=pHp+'%';
+  document.getElementById('e-hp').style.width=eHp+'%';
+  document.getElementById('p-hp').style.background=pHp>50?'var(--green)':pHp>25?'var(--gold)':'var(--red)';
+  document.getElementById('e-hp').style.background=eHp>50?'var(--green)':eHp>25?'var(--gold)':'var(--red)';
+}
+function showR(m,w){const r=document.getElementById('result');r.textContent=m;r.className='result-toast '+(w===true?'result-win':w===false?'result-lose':'result-idle');}
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+setMoves(true);
+</script>
+</body></html>

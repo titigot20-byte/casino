@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"><title>Courses de Chevaux</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/game-base.css">
+<style>
+.track{background:linear-gradient(180deg,#0a2a0a,#062006);border:1px solid var(--border);border-radius:12px;padding:12px;max-width:520px;width:100%;margin:0 auto 12px;}
+.horse-row{display:flex;align-items:center;gap:8px;margin-bottom:8px;height:36px;}
+.horse-name{width:80px;font-size:0.75rem;color:var(--muted);}
+.track-lane{flex:1;background:rgba(255,255,255,0.04);border-radius:6px;height:28px;position:relative;overflow:hidden;}
+.horse-el{position:absolute;font-size:1.3rem;top:50%;transform:translateY(-50%);transition:left 0.1s linear;}
+.finish-line{position:absolute;right:0;top:0;bottom:0;width:3px;background:rgba(255,255,255,0.4);}
+.odds{width:35px;font-size:0.75rem;color:var(--gold);text-align:right;}
+.horse-select{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:12px;}
+.hs-btn{padding:7px 14px;border-radius:8px;background:rgba(255,255,255,0.05);border:1px solid var(--border);color:var(--text);font-size:0.8rem;cursor:pointer;transition:all 0.2s;}
+.hs-btn:hover,.hs-btn.sel{background:rgba(201,168,76,0.15);border-color:var(--gold);color:var(--gold);}
+</style>
+</head>
+<body>
+<div class="game-title">🐎 Courses de Chevaux</div>
+<div class="game-subtitle">Pariez sur le bon cheval !</div>
+<div class="bet-panel">
+  <div><label>Mise</label><input class="bet-input" type="number" id="bet" min="0.1" step="0.5" value="1"></div>
+  <div class="quick-bets"><button class="qb" onclick="b(1)">1€</button><button class="qb" onclick="b(5)">5€</button></div>
+  <div class="balance-tag">Solde : <span class="sdk-balance">0.00€</span></div>
+</div>
+<div class="horse-select" id="horse-select"></div>
+<div id="result" class="result-toast result-idle">Choisissez votre cheval</div>
+<div class="track" id="track"></div>
+<button class="btn-bet" id="race-btn" onclick="race()" style="display:block;margin:0 auto">🏁 LANCER LA COURSE</button>
+<script src="/js/sdk.js"></script>
+<script>
+const HORSES=[{name:'Thunder',emoji:'🐎',odds:2,speed:1},{name:'Shadow',emoji:'🦄',odds:3,speed:0.85},{name:'Blaze',emoji:'🐴',odds:4,speed:0.75},{name:'Storm',emoji:'🏇',odds:5,speed:0.7}];
+let chosen=null,racing=false;
+function b(v){document.getElementById('bet').value=v;}
+function build(){
+  const sel=document.getElementById('horse-select'),track=document.getElementById('track');
+  sel.innerHTML='';track.innerHTML='';
+  HORSES.forEach((h,i)=>{
+    const btn=document.createElement('button');btn.className='hs-btn';btn.textContent=`${h.emoji} ${h.name} (×${h.odds})`;btn.dataset.i=i;
+    btn.onclick=()=>{document.querySelectorAll('.hs-btn').forEach(b=>b.classList.remove('sel'));btn.classList.add('sel');chosen=i;};
+    sel.appendChild(btn);
+    const row=document.createElement('div');row.className='horse-row';
+    row.innerHTML=`<div class="horse-name">${h.emoji} ${h.name}</div><div class="track-lane" id="lane-${i}"><div class="horse-el" id="horse-${i}" style="left:2px">${h.emoji}</div><div class="finish-line"></div></div><div class="odds">×${h.odds}</div>`;
+    track.appendChild(row);
+  });
+}
+async function race(){
+  if(racing)return;
+  if(chosen===null){showR('Choisissez un cheval',null);return;}
+  const bet=parseFloat(document.getElementById('bet').value);
+  if(!bet||bet>CasinoSDK.getBalance()){showR('Solde insuffisant',false);return;}
+  racing=true;document.getElementById('race-btn').disabled=true;
+  const poses=HORSES.map(()=>0);
+  const laneW=document.getElementById('lane-0').offsetWidth-30;
+  // Random result weighted by speed
+  const weights=HORSES.map(h=>h.speed+Math.random()*0.4);
+  const winner=weights.indexOf(Math.max(...weights));
+  showR('🏁 En course !',null);
+  await new Promise(resolve=>{
+    const iv=setInterval(()=>{
+      HORSES.forEach((h,i)=>{
+        const spd=(h.speed+Math.random()*0.3)*3.5;
+        poses[i]=Math.min(laneW,poses[i]+spd);
+        document.getElementById('horse-'+i).style.left=poses[i]+'px';
+      });
+      if(poses[winner]>=laneW){clearInterval(iv);resolve();}
+    },40);
+  });
+  const win=winner===chosen;
+  const mult=HORSES[winner].odds;
+  const r=await CasinoSDK.placeBet('horses',bet,win?'win':'lose',mult);
+  if(win)showR(`🏆 ${HORSES[winner].name} gagne ! ×${mult} +${r.winAmount.toFixed(2)}€`,true);
+  else showR(`${HORSES[winner].emoji} ${HORSES[winner].name} gagne — Perdu`,false);
+  racing=false;document.getElementById('race-btn').disabled=false;
+}
+function showR(m,w){const r=document.getElementById('result');r.textContent=m;r.className='result-toast '+(w===true?'result-win':w===false?'result-lose':'result-idle');}
+build();
+</script>
+</body></html>

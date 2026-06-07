@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VelvetCasino — Admin Panel</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --gold: #c9a84c;
+    --gold-light: #e8c96d;
+    --bg: #0a0a0f;
+    --bg2: #111118;
+    --bg3: #1a1a24;
+    --bg4: #22222e;
+    --border: rgba(201,168,76,0.2);
+    --text: #e8e8f0;
+    --text-dim: #888899;
+    --green: #22c55e;
+    --red: #ef4444;
+    --blue: #3b82f6;
+    --purple: #a855f7;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'Outfit',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+
+  /* LOGIN */
+  #loginScreen {
+    position:fixed; inset:0; background:var(--bg);
+    display:flex; align-items:center; justify-content:center; z-index:1000;
+  }
+  .login-box {
+    background:var(--bg3); border:1px solid var(--border);
+    border-radius:16px; padding:48px; width:360px; text-align:center;
+  }
+  .login-box h1 { font-family:'Cinzel',serif; color:var(--gold); font-size:1.6rem; margin-bottom:8px; }
+  .login-box p { color:var(--text-dim); font-size:0.85rem; margin-bottom:32px; }
+  .login-box input {
+    width:100%; padding:12px 16px; background:var(--bg4);
+    border:1px solid var(--border); border-radius:8px;
+    color:var(--text); font-family:'Outfit',sans-serif; font-size:0.9rem;
+    margin-bottom:12px; outline:none; transition:border-color .2s;
+  }
+  .login-box input:focus { border-color:var(--gold); }
+  .btn-login {
+    width:100%; padding:13px; background:linear-gradient(135deg,var(--gold),var(--gold-light));
+    border:none; border-radius:8px; color:#0a0a0f; font-family:'Outfit',sans-serif;
+    font-weight:700; font-size:1rem; cursor:pointer; transition:opacity .2s;
+  }
+  .btn-login:hover { opacity:.85; }
+  .login-error { color:var(--red); font-size:0.82rem; margin-top:10px; display:none; }
+
+  /* LAYOUT */
+  #adminApp { display:none; }
+  .topbar {
+    height:60px; background:var(--bg2); border-bottom:1px solid var(--border);
+    display:flex; align-items:center; padding:0 24px; gap:16px; position:sticky; top:0; z-index:100;
+  }
+  .topbar-logo { font-family:'Cinzel',serif; color:var(--gold); font-size:1.1rem; font-weight:700; }
+  .topbar-badge {
+    background:var(--red); color:#fff; font-size:0.7rem; font-weight:700;
+    padding:2px 8px; border-radius:20px; text-transform:uppercase;
+  }
+  .topbar-right { margin-left:auto; display:flex; align-items:center; gap:12px; }
+  .topbar-user { color:var(--text-dim); font-size:0.85rem; }
+  .btn-logout {
+    padding:7px 16px; background:transparent; border:1px solid var(--border);
+    border-radius:6px; color:var(--text-dim); font-family:'Outfit',sans-serif;
+    font-size:0.8rem; cursor:pointer; transition:all .2s;
+  }
+  .btn-logout:hover { border-color:var(--red); color:var(--red); }
+
+  .layout { display:flex; height:calc(100vh - 60px); }
+  .sidebar {
+    width:220px; background:var(--bg2); border-right:1px solid var(--border);
+    padding:20px 0; flex-shrink:0; overflow-y:auto;
+  }
+  .nav-section { padding:0 12px; margin-bottom:8px; }
+  .nav-section-label {
+    font-size:0.68rem; color:var(--text-dim); text-transform:uppercase;
+    letter-spacing:1px; padding:0 8px; margin-bottom:6px;
+  }
+  .nav-item {
+    display:flex; align-items:center; gap:10px; padding:9px 12px;
+    border-radius:8px; cursor:pointer; color:var(--text-dim);
+    font-size:0.88rem; transition:all .15s; border:none; background:none;
+    width:100%; text-align:left;
+  }
+  .nav-item:hover { background:var(--bg4); color:var(--text); }
+  .nav-item.active { background:rgba(201,168,76,.12); color:var(--gold); }
+  .nav-item .icon { font-size:1rem; width:18px; text-align:center; }
+  .nav-badge {
+    margin-left:auto; background:var(--red); color:#fff;
+    font-size:0.65rem; font-weight:700; padding:1px 6px; border-radius:10px;
+  }
+
+  .main { flex:1; overflow-y:auto; padding:28px; }
+  .page { display:none; }
+  .page.active { display:block; }
+
+  /* STATS CARDS */
+  .stats-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:28px; }
+  .stat-card {
+    background:var(--bg3); border:1px solid var(--border); border-radius:12px; padding:20px;
+  }
+  .stat-card .label { font-size:0.78rem; color:var(--text-dim); margin-bottom:6px; }
+  .stat-card .value { font-size:1.8rem; font-weight:700; color:var(--gold); font-family:'Cinzel',serif; }
+  .stat-card .sub { font-size:0.78rem; color:var(--text-dim); margin-top:4px; }
+  .stat-card.green .value { color:var(--green); }
+  .stat-card.red .value { color:var(--red); }
+  .stat-card.blue .value { color:var(--blue); }
+
+  /* TABLES */
+  .section-title {
+    font-family:'Cinzel',serif; color:var(--gold); font-size:1rem;
+    margin-bottom:16px; display:flex; align-items:center; gap:10px;
+  }
+  .card {
+    background:var(--bg3); border:1px solid var(--border); border-radius:12px; overflow:hidden;
+  }
+  .card-header {
+    padding:16px 20px; border-bottom:1px solid var(--border);
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  .card-header h3 { font-family:'Cinzel',serif; font-size:0.95rem; color:var(--gold); }
+  table { width:100%; border-collapse:collapse; }
+  th {
+    padding:11px 16px; text-align:left; font-size:0.72rem;
+    color:var(--text-dim); text-transform:uppercase; letter-spacing:.5px;
+    border-bottom:1px solid var(--border); font-weight:500;
+  }
+  td {
+    padding:12px 16px; font-size:0.85rem; border-bottom:1px solid rgba(255,255,255,.04);
+  }
+  tr:last-child td { border-bottom:none; }
+  tr:hover td { background:rgba(255,255,255,.02); }
+
+  .badge {
+    display:inline-flex; align-items:center; padding:3px 10px;
+    border-radius:20px; font-size:0.72rem; font-weight:600;
+  }
+  .badge.pending { background:rgba(251,191,36,.15); color:#fbbf24; }
+  .badge.completed { background:rgba(34,197,94,.15); color:var(--green); }
+  .badge.rejected { background:rgba(239,68,68,.15); color:var(--red); }
+  .badge.admin { background:rgba(168,85,247,.15); color:var(--purple); }
+  .badge.user { background:rgba(59,130,246,.15); color:var(--blue); }
+
+  .action-btns { display:flex; gap:6px; }
+  .btn-sm {
+    padding:5px 12px; border-radius:6px; font-size:0.78rem; font-weight:600;
+    cursor:pointer; border:none; font-family:'Outfit',sans-serif; transition:opacity .2s;
+  }
+  .btn-sm:hover { opacity:.8; }
+  .btn-approve { background:rgba(34,197,94,.2); color:var(--green); }
+  .btn-reject { background:rgba(239,68,68,.2); color:var(--red); }
+  .btn-primary { background:linear-gradient(135deg,var(--gold),var(--gold-light)); color:#0a0a0f; }
+  .btn-danger { background:rgba(239,68,68,.2); color:var(--red); }
+
+  /* FILTERS */
+  .filters {
+    display:flex; gap:10px; padding:14px 20px; border-bottom:1px solid var(--border);
+    flex-wrap:wrap;
+  }
+  .filter-btn {
+    padding:5px 14px; border-radius:20px; font-size:0.78rem; cursor:pointer;
+    border:1px solid var(--border); background:transparent; color:var(--text-dim);
+    font-family:'Outfit',sans-serif; transition:all .2s;
+  }
+  .filter-btn.active { border-color:var(--gold); color:var(--gold); background:rgba(201,168,76,.08); }
+  .filter-btn:hover { border-color:var(--text-dim); color:var(--text); }
+
+  /* FORMS */
+  .form-row { display:flex; gap:12px; margin-bottom:16px; flex-wrap:wrap; }
+  .form-group { display:flex; flex-direction:column; gap:6px; flex:1; min-width:160px; }
+  .form-group label { font-size:0.78rem; color:var(--text-dim); }
+  .form-group input, .form-group select {
+    padding:10px 14px; background:var(--bg4); border:1px solid var(--border);
+    border-radius:8px; color:var(--text); font-family:'Outfit',sans-serif;
+    font-size:0.88rem; outline:none; transition:border-color .2s;
+  }
+  .form-group input:focus, .form-group select:focus { border-color:var(--gold); }
+
+  /* MODAL */
+  .modal-overlay {
+    position:fixed; inset:0; background:rgba(0,0,0,.7);
+    display:flex; align-items:center; justify-content:center; z-index:500; display:none;
+  }
+  .modal-overlay.open { display:flex; }
+  .modal {
+    background:var(--bg3); border:1px solid var(--border); border-radius:16px;
+    padding:28px; width:420px; max-width:90vw;
+  }
+  .modal h3 { font-family:'Cinzel',serif; color:var(--gold); margin-bottom:16px; }
+  .modal p { color:var(--text-dim); font-size:0.88rem; margin-bottom:20px; line-height:1.6; }
+  .modal-btns { display:flex; gap:10px; justify-content:flex-end; }
+
+  /* LOADING */
+  .loading {
+    text-align:center; padding:40px; color:var(--text-dim); font-size:0.88rem;
+  }
+  .spinner {
+    display:inline-block; width:24px; height:24px;
+    border:2px solid var(--border); border-top-color:var(--gold);
+    border-radius:50%; animation:spin .8s linear infinite; margin-bottom:10px;
+  }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  /* CHARTS */
+  .chart-container {
+    background:var(--bg3); border:1px solid var(--border); border-radius:12px;
+    padding:20px; margin-bottom:20px;
+  }
+  .chart-bar-row {
+    display:flex; align-items:center; gap:12px; margin-bottom:8px;
+  }
+  .chart-label { font-size:0.8rem; color:var(--text-dim); width:100px; flex-shrink:0; }
+  .chart-bar-wrap { flex:1; background:var(--bg4); border-radius:4px; height:22px; overflow:hidden; }
+  .chart-bar { height:100%; background:linear-gradient(90deg,var(--gold),var(--gold-light)); border-radius:4px; transition:width .6s ease; }
+  .chart-val { font-size:0.8rem; color:var(--gold); width:60px; text-align:right; }
+
+  /* EMPTY */
+  .empty { text-align:center; padding:48px 20px; color:var(--text-dim); }
+  .empty .empty-icon { font-size:2.5rem; margin-bottom:12px; }
+  .empty p { font-size:0.88rem; }
+
+  /* TOAST */
+  #toast {
+    position:fixed; bottom:24px; right:24px; z-index:9999;
+    background:var(--bg3); border:1px solid var(--border); border-radius:10px;
+    padding:12px 20px; font-size:0.88rem; transform:translateY(80px); opacity:0;
+    transition:all .3s; pointer-events:none;
+  }
+  #toast.show { transform:translateY(0); opacity:1; }
+  #toast.success { border-color:var(--green); color:var(--green); }
+  #toast.error { border-color:var(--red); color:var(--red); }
+
+  @media(max-width:900px) {
+    .stats-grid { grid-template-columns:repeat(2,1fr); }
+    .sidebar { width:60px; }
+    .nav-item span:not(.icon) { display:none; }
+    .nav-section-label { display:none; }
+    .nav-badge { display:none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="loginScreen">
+  <div class="login-box">
+    <h1>⚜ Admin Panel</h1>
+    <p>VelvetCasino — Accès restreint</p>
+    <input type="text" id="loginEmail" placeholder="Email admin" autocomplete="username">
+    <input type="password" id="loginPassword" placeholder="Mot de passe" autocomplete="current-password">
+    <button class="btn-login" onclick="doLogin()">Connexion</button>
+    <p class="login-error" id="loginError">Identifiants invalides ou accès refusé.</p>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="adminApp">
+  <div class="topbar">
+    <span class="topbar-logo">⚜ VelvetCasino</span>
+    <span class="topbar-badge">Admin</span>
+    <div class="topbar-right">
+      <span class="topbar-user" id="adminEmail">—</span>
+      <button class="btn-logout" onclick="logout()">Déconnexion</button>
+    </div>
+  </div>
+  <div class="layout">
+    <div class="sidebar">
+      <div class="nav-section">
+        <div class="nav-section-label">Navigation</div>
+        <button class="nav-item active" onclick="showPage('dashboard',this)">
+          <span class="icon">📊</span><span>Dashboard</span>
+        </button>
+        <button class="nav-item" onclick="showPage('paypal',this)">
+          <span class="icon">💳</span><span>PayPal</span>
+          <span class="nav-badge" id="paypalBadge">0</span>
+        </button>
+        <button class="nav-item" onclick="showPage('crypto',this)">
+          <span class="icon">₿</span><span>Crypto</span>
+        </button>
+        <button class="nav-item" onclick="showPage('withdrawals',this)">
+          <span class="icon">💸</span><span>Retraits</span>
+          <span class="nav-badge" id="withdrawBadge">0</span>
+        </button>
+        <button class="nav-item" onclick="showPage('users',this)">
+          <span class="icon">👥</span><span>Utilisateurs</span>
+        </button>
+        <button class="nav-item" onclick="showPage('transactions',this)">
+          <span class="icon">📋</span><span>Transactions</span>
+        </button>
+        <button class="nav-item" onclick="showPage('settings',this)">
+          <span class="icon">⚙️</span><span>Paramètres</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="main">
+
+      <!-- DASHBOARD -->
+      <div class="page active" id="page-dashboard">
+        <div class="section-title">📊 Vue d'ensemble</div>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="label">Solde total joueurs</div>
+            <div class="value" id="statTotalBalance">—</div>
+            <div class="sub">€ en circulation</div>
+          </div>
+          <div class="stat-card green">
+            <div class="label">Dépôts validés (total)</div>
+            <div class="value" id="statDeposits">—</div>
+            <div class="sub">€ encaissés</div>
+          </div>
+          <div class="stat-card red">
+            <div class="label">Retraits validés (total)</div>
+            <div class="value" id="statWithdrawals">—</div>
+            <div class="sub">€ sortis</div>
+          </div>
+          <div class="stat-card blue">
+            <div class="label">Utilisateurs inscrits</div>
+            <div class="value" id="statUsers">—</div>
+            <div class="sub">comptes actifs</div>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px;">
+          <div class="chart-container">
+            <div class="section-title" style="font-size:.85rem;margin-bottom:14px;">🎮 Top jeux (mises)</div>
+            <div id="topGamesChart"><div class="loading"><div class="spinner"></div></div></div>
+          </div>
+          <div class="chart-container">
+            <div class="section-title" style="font-size:.85rem;margin-bottom:14px;">📥 En attente de validation</div>
+            <div id="pendingOverview"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>📋 Dernières transactions</h3></div>
+          <div id="recentTx"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+      </div>
+
+      <!-- PAYPAL -->
+      <div class="page" id="page-paypal">
+        <div class="section-title">💳 Dépôts PayPal en attente</div>
+        <div class="card">
+          <div class="filters">
+            <button class="filter-btn active" onclick="filterTx('paypal','pending',this)">En attente</button>
+            <button class="filter-btn" onclick="filterTx('paypal','completed',this)">Validés</button>
+            <button class="filter-btn" onclick="filterTx('paypal','rejected',this)">Rejetés</button>
+          </div>
+          <div id="paypalList"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+      </div>
+
+      <!-- CRYPTO -->
+      <div class="page" id="page-crypto">
+        <div class="section-title">₿ Dépôts Crypto</div>
+        <div class="card">
+          <div class="filters">
+            <button class="filter-btn active" onclick="filterTx('crypto','pending',this)">En attente</button>
+            <button class="filter-btn" onclick="filterTx('crypto','completed',this)">Confirmés</button>
+            <button class="filter-btn" onclick="filterTx('crypto','rejected',this)">Échoués</button>
+          </div>
+          <div id="cryptoList"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+      </div>
+
+      <!-- RETRAITS -->
+      <div class="page" id="page-withdrawals">
+        <div class="section-title">💸 Demandes de retrait</div>
+        <div class="card">
+          <div class="filters">
+            <button class="filter-btn active" onclick="filterWithdraw('pending',this)">En attente</button>
+            <button class="filter-btn" onclick="filterWithdraw('completed',this)">Traités</button>
+            <button class="filter-btn" onclick="filterWithdraw('rejected',this)">Rejetés</button>
+          </div>
+          <div id="withdrawList"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+      </div>
+
+      <!-- USERS -->
+      <div class="page" id="page-users">
+        <div class="section-title">👥 Gestion des utilisateurs</div>
+        <div class="card" style="margin-bottom:20px;">
+          <div class="card-header">
+            <h3>Ajustement de solde manuel</h3>
+          </div>
+          <div style="padding:20px;">
+            <div class="form-row">
+              <div class="form-group">
+                <label>Email du joueur</label>
+                <input type="text" id="adjEmail" placeholder="joueur@email.com">
+              </div>
+              <div class="form-group" style="max-width:140px;">
+                <label>Montant (€)</label>
+                <input type="number" id="adjAmount" placeholder="Ex: 50 ou -20">
+              </div>
+              <div class="form-group" style="max-width:120px;">
+                <label>Raison</label>
+                <input type="text" id="adjReason" placeholder="Bonus...">
+              </div>
+              <div class="form-group" style="max-width:120px;justify-content:flex-end;">
+                <label>&nbsp;</label>
+                <button class="btn-sm btn-primary" onclick="adjustBalance()" style="padding:10px 16px;">Appliquer</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3>Liste des joueurs</h3>
+            <input type="text" placeholder="🔍 Rechercher..." id="userSearch"
+              style="padding:7px 12px;background:var(--bg4);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Outfit',sans-serif;font-size:.82rem;outline:none;width:200px;"
+              oninput="loadUsers(this.value)">
+          </div>
+          <div id="userList"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+      </div>
+
+      <!-- TRANSACTIONS -->
+      <div class="page" id="page-transactions">
+        <div class="section-title">📋 Toutes les transactions</div>
+        <div class="card">
+          <div class="filters">
+            <button class="filter-btn active" onclick="filterAllTx('all',this)">Toutes</button>
+            <button class="filter-btn" onclick="filterAllTx('deposit',this)">Dépôts</button>
+            <button class="filter-btn" onclick="filterAllTx('withdrawal',this)">Retraits</button>
+            <button class="filter-btn" onclick="filterAllTx('game',this)">Jeux</button>
+          </div>
+          <div id="allTxList"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+      </div>
+
+      <!-- SETTINGS -->
+      <div class="page" id="page-settings">
+        <div class="section-title">⚙️ Paramètres du casino</div>
+        <div class="card" style="padding:28px;max-width:500px;">
+          <h3 style="font-family:'Cinzel',serif;color:var(--gold);margin-bottom:20px;font-size:.95rem;">Infos de paiement PayPal</h3>
+          <div class="form-group" style="margin-bottom:16px;">
+            <label>Email PayPal affiché aux joueurs</label>
+            <input type="text" id="paypalEmail" placeholder="Chargement..." readonly
+              style="background:var(--bg4);border-color:var(--border);color:var(--text-dim);">
+          </div>
+          <div class="form-group" style="margin-bottom:20px;">
+            <label>Dépôt minimum (€)</label>
+            <input type="number" id="minDeposit" value="10" placeholder="10">
+          </div>
+          <div class="form-group">
+            <label>Retrait minimum (€)</label>
+            <input type="number" id="minWithdraw" value="20" placeholder="20">
+          </div>
+          <div style="margin-top:24px;padding-top:20px;border-top:1px solid var(--border);">
+            <p style="font-size:.82rem;color:var(--text-dim);margin-bottom:12px;">
+              Pour modifier l'email PayPal ou les clés API, éditez les variables d'environnement sur Render.
+            </p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- MODAL CONFIRMATION -->
+<div class="modal-overlay" id="confirmModal">
+  <div class="modal">
+    <h3 id="modalTitle">Confirmation</h3>
+    <p id="modalText">Êtes-vous sûr ?</p>
+    <div class="modal-btns">
+      <button class="btn-sm" onclick="closeModal()" style="background:var(--bg4);color:var(--text-dim);">Annuler</button>
+      <button class="btn-sm btn-primary" id="modalConfirm">Confirmer</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const API = '';
+let TOKEN = localStorage.getItem('adminToken') || '';
+let currentFilters = {};
+let pendingAction = null;
+
+// ─── AUTH ────────────────────────────────────────────────────────────────────
+async function doLogin() {
+  const email = document.getElementById('loginEmail').value.trim();
+  const pw = document.getElementById('loginPassword').value.trim();
+  if(!email || !pw) return;
+  try {
+    const r = await fetch(`${API}/api/auth/login`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({email, password:pw})
+    });
+    const d = await r.json();
+    if(!r.ok) throw new Error(d.error || 'Erreur');
+    if(d.user.role !== 'admin') throw new Error('Accès réservé aux administrateurs');
+    TOKEN = d.token;
+    localStorage.setItem('adminToken', TOKEN);
+    document.getElementById('adminEmail').textContent = d.user.email;
+    document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('adminApp').style.display = 'block';
+    loadDashboard();
+  } catch(e) {
+    const el = document.getElementById('loginError');
+    el.textContent = e.message;
+    el.style.display = 'block';
+  }
+}
+
+function logout() {
+  TOKEN = '';
+  localStorage.removeItem('adminToken');
+  location.reload();
+}
+
+async function api(path, method='GET', body=null) {
+  const opts = { method, headers:{ 'Authorization':`Bearer ${TOKEN}`, 'Content-Type':'application/json' } };
+  if(body) opts.body = JSON.stringify(body);
+  const r = await fetch(`${API}${path}`, opts);
+  const d = await r.json();
+  if(!r.ok) throw new Error(d.error || 'Erreur API');
+  return d;
+}
+
+// ─── NAVIGATION ──────────────────────────────────────────────────────────────
+function showPage(id, btn) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+  document.getElementById(`page-${id}`).classList.add('active');
+  btn.classList.add('active');
+  if(id === 'dashboard') loadDashboard();
+  else if(id === 'paypal') loadPaypalTx('pending');
+  else if(id === 'crypto') loadCryptoTx('pending');
+  else if(id === 'withdrawals') loadWithdrawals('pending');
+  else if(id === 'users') loadUsers();
+  else if(id === 'transactions') loadAllTx('all');
+}
+
+// ─── DASHBOARD ───────────────────────────────────────────────────────────────
+async function loadDashboard() {
+  try {
+    const stats = await api('/api/admin/stats');
+    document.getElementById('statTotalBalance').textContent = fmt(stats.totalBalance);
+    document.getElementById('statDeposits').textContent = fmt(stats.totalDeposits);
+    document.getElementById('statWithdrawals').textContent = fmt(stats.totalWithdrawals);
+    document.getElementById('statUsers').textContent = stats.totalUsers;
+
+    document.getElementById('paypalBadge').textContent = stats.pendingPaypal || 0;
+    document.getElementById('withdrawBadge').textContent = stats.pendingWithdrawals || 0;
+
+    renderTopGames(stats.topGames || []);
+    renderPendingOverview(stats);
+    renderRecentTx(stats.recentTransactions || []);
+  } catch(e) { console.error(e); }
+}
+
+function renderTopGames(games) {
+  const el = document.getElementById('topGamesChart');
+  if(!games.length) { el.innerHTML = '<div class="empty"><p>Aucune donnée</p></div>'; return; }
+  const max = Math.max(...games.map(g=>g.totalBets), 1);
+  el.innerHTML = games.slice(0,8).map(g => `
+    <div class="chart-bar-row">
+      <div class="chart-label">${g._id}</div>
+      <div class="chart-bar-wrap"><div class="chart-bar" style="width:${(g.totalBets/max*100).toFixed(1)}%"></div></div>
+      <div class="chart-val">${fmt(g.totalBets)}€</div>
+    </div>
+  `).join('');
+}
+
+function renderPendingOverview(stats) {
+  const el = document.getElementById('pendingOverview');
+  el.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:10px;padding:4px 0;">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px;background:var(--bg4);border-radius:8px;">
+        <span style="font-size:.85rem;color:var(--text-dim)">💳 Dépôts PayPal</span>
+        <span style="font-weight:700;color:#fbbf24">${stats.pendingPaypal || 0} en attente</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px;background:var(--bg4);border-radius:8px;">
+        <span style="font-size:.85rem;color:var(--text-dim)">₿ Dépôts crypto</span>
+        <span style="font-weight:700;color:#fbbf24">${stats.pendingCrypto || 0} en attente</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px;background:var(--bg4);border-radius:8px;">
+        <span style="font-size:.85rem;color:var(--text-dim)">💸 Retraits</span>
+        <span style="font-weight:700;color:#fbbf24">${stats.pendingWithdrawals || 0} en attente</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px;background:var(--bg4);border-radius:8px;">
+        <span style="font-size:.85rem;color:var(--text-dim)">👥 Nouveaux joueurs (7j)</span>
+        <span style="font-weight:700;color:var(--blue)">${stats.newUsers7d || 0}</span>
+      </div>
+    </div>`;
+}
+
+function renderRecentTx(txs) {
+  const el = document.getElementById('recentTx');
+  if(!txs.length) { el.innerHTML = '<div class="empty"><div class="empty-icon">📋</div><p>Aucune transaction</p></div>'; return; }
+  el.innerHTML = `<table>
+    <tr><th>Date</th><th>Joueur</th><th>Type</th><th>Méthode</th><th>Montant</th><th>Statut</th></tr>
+    ${txs.map(t => `
+    <tr>
+      <td style="color:var(--text-dim);font-size:.78rem">${fmtDate(t.createdAt)}</td>
+      <td>${t.userId?.email || t.userId || '—'}</td>
+      <td style="text-transform:capitalize">${t.type}</td>
+      <td style="color:var(--text-dim)">${t.method || '—'}</td>
+      <td style="color:${t.amount>0?'var(--green)':'var(--red)'};font-weight:600">${t.amount > 0?'+':''}${fmt(t.amount)}€</td>
+      <td><span class="badge ${t.status}">${t.status}</span></td>
+    </tr>`).join('')}
+  </table>`;
+}
+
+// ─── PAYPAL ───────────────────────────────────────────────────────────────────
+async function loadPaypalTx(status='pending') {
+  const el = document.getElementById('paypalList');
+  el.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  try {
+    const d = await api(`/api/admin/transactions?type=deposit&method=paypal&status=${status}&limit=50`);
+    if(!d.transactions.length) { el.innerHTML = '<div class="empty"><div class="empty-icon">💳</div><p>Aucun dépôt PayPal</p></div>'; return; }
+    el.innerHTML = `<table>
+      <tr><th>Date</th><th>Joueur</th><th>Montant</th><th>Réf PayPal</th><th>Statut</th>${status==='pending'?'<th>Actions</th>':''}</tr>
+      ${d.transactions.map(t => `
+      <tr>
+        <td style="color:var(--text-dim);font-size:.78rem">${fmtDate(t.createdAt)}</td>
+        <td>${t.userId?.email || '—'}</td>
+        <td style="color:var(--green);font-weight:600">+${fmt(t.amount)}€</td>
+        <td style="color:var(--text-dim);font-size:.78rem">${t.paypalRef || t.metadata?.paypalRef || '—'}</td>
+        <td><span class="badge ${t.status}">${t.status}</span></td>
+        ${status==='pending'?`<td><div class="action-btns">
+          <button class="btn-sm btn-approve" onclick="validateTx('${t._id}','approve')">✓ Valider</button>
+          <button class="btn-sm btn-reject" onclick="validateTx('${t._id}','reject')">✗ Rejeter</button>
+        </div></td>`:''}
+      </tr>`).join('')}
+    </table>`;
+  } catch(e) { el.innerHTML = `<div class="empty"><p>Erreur: ${e.message}</p></div>`; }
+}
+
+function filterTx(method, status, btn) {
+  btn.closest('.filters').querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  if(method==='paypal') loadPaypalTx(status);
+  else loadCryptoTx(status);
+}
+
+// ─── CRYPTO ───────────────────────────────────────────────────────────────────
+async function loadCryptoTx(status='pending') {
+  const el = document.getElementById('cryptoList');
+  el.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  try {
+    const d = await api(`/api/admin/transactions?type=deposit&method=crypto&status=${status}&limit=50`);
+    if(!d.transactions.length) { el.innerHTML = '<div class="empty"><div class="empty-icon">₿</div><p>Aucun dépôt crypto</p></div>'; return; }
+    el.innerHTML = `<table>
+      <tr><th>Date</th><th>Joueur</th><th>Montant</th><th>Crypto</th><th>NOWPayments ID</th><th>Statut</th></tr>
+      ${d.transactions.map(t => `
+      <tr>
+        <td style="color:var(--text-dim);font-size:.78rem">${fmtDate(t.createdAt)}</td>
+        <td>${t.userId?.email || '—'}</td>
+        <td style="color:var(--green);font-weight:600">+${fmt(t.amount)}€</td>
+        <td style="color:var(--gold)">${t.metadata?.currency?.toUpperCase() || '—'}</td>
+        <td style="color:var(--text-dim);font-size:.75rem;font-family:monospace">${t.nowpaymentsId || '—'}</td>
+        <td><span class="badge ${t.status}">${t.status}</span></td>
+      </tr>`).join('')}
+    </table>`;
+  } catch(e) { el.innerHTML = `<div class="empty"><p>Erreur: ${e.message}</p></div>`; }
+}
+
+// ─── RETRAITS ─────────────────────────────────────────────────────────────────
+async function loadWithdrawals(status='pending') {
+  const el = document.getElementById('withdrawList');
+  el.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  try {
+    const d = await api(`/api/admin/transactions?type=withdrawal&status=${status}&limit=50`);
+    if(!d.transactions.length) { el.innerHTML = '<div class="empty"><div class="empty-icon">💸</div><p>Aucune demande de retrait</p></div>'; return; }
+    el.innerHTML = `<table>
+      <tr><th>Date</th><th>Joueur</th><th>Montant</th><th>Méthode</th><th>Détails</th><th>Statut</th>${status==='pending'?'<th>Actions</th>':''}</tr>
+      ${d.transactions.map(t => `
+      <tr>
+        <td style="color:var(--text-dim);font-size:.78rem">${fmtDate(t.createdAt)}</td>
+        <td>${t.userId?.email || '—'}</td>
+        <td style="color:var(--red);font-weight:600">-${fmt(Math.abs(t.amount))}€</td>
+        <td>${t.method || '—'}</td>
+        <td style="font-size:.75rem;color:var(--text-dim)">${t.metadata?.address || t.metadata?.paypalEmail || '—'}</td>
+        <td><span class="badge ${t.status}">${t.status}</span></td>
+        ${status==='pending'?`<td><div class="action-btns">
+          <button class="btn-sm btn-approve" onclick="validateTx('${t._id}','approve')">✓ Traité</button>
+          <button class="btn-sm btn-reject" onclick="validateWithRestore('${t._id}','${t.userId?._id||t.userId}',${Math.abs(t.amount)})">✗ Annuler</button>
+        </div></td>`:''}
+      </tr>`).join('')}
+    </table>`;
+  } catch(e) { el.innerHTML = `<div class="empty"><p>Erreur: ${e.message}</p></div>`; }
+}
+
+function filterWithdraw(status, btn) {
+  btn.closest('.filters').querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  loadWithdrawals(status);
+}
+
+// ─── VALIDATE TX ─────────────────────────────────────────────────────────────
+async function validateTx(txId, action) {
+  showModal(
+    action === 'approve' ? '✅ Valider la transaction' : '❌ Rejeter la transaction',
+    action === 'approve' ? 'Confirmer le crédit du montant sur le solde du joueur ?' : 'Rejeter définitivement cette transaction ?',
+    async () => {
+      try {
+        await api(`/api/admin/transactions/${txId}/${action}`, 'POST');
+        showToast(action === 'approve' ? 'Transaction validée ✓' : 'Transaction rejetée', action === 'approve' ? 'success' : 'error');
+        loadDashboard();
+        // Refresh current visible list
+        const paypalActive = document.getElementById('page-paypal').classList.contains('active');
+        const wdActive = document.getElementById('page-withdrawals').classList.contains('active');
+        if(paypalActive) loadPaypalTx('pending');
+        if(wdActive) loadWithdrawals('pending');
+      } catch(e) { showToast(e.message, 'error'); }
+    }
+  );
+}
+
+async function validateWithRestore(txId, userId, amount) {
+  showModal(
+    '↩️ Annuler le retrait',
+    `Rejeter ce retrait et restituer ${fmt(amount)}€ au joueur ?`,
+    async () => {
+      try {
+        await api(`/api/admin/transactions/${txId}/reject`, 'POST', { restoreBalance: true, userId, amount });
+        showToast('Retrait annulé, solde restitué', 'success');
+        loadWithdrawals('pending');
+      } catch(e) { showToast(e.message, 'error'); }
+    }
+  );
+}
+
+// ─── USERS ────────────────────────────────────────────────────────────────────
+async function loadUsers(search='') {
+  const el = document.getElementById('userList');
+  el.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  try {
+    const d = await api(`/api/admin/users?search=${encodeURIComponent(search)}&limit=50`);
+    if(!d.users.length) { el.innerHTML = '<div class="empty"><div class="empty-icon">👥</div><p>Aucun utilisateur</p></div>'; return; }
+    el.innerHTML = `<table>
+      <tr><th>Email</th><th>Solde</th><th>Rôle</th><th>Inscrit le</th><th>Mises totales</th><th>Actions</th></tr>
+      ${d.users.map(u => `
+      <tr>
+        <td>${u.email}</td>
+        <td style="color:var(--gold);font-weight:600">${fmt(u.balance)}€</td>
+        <td><span class="badge ${u.role}">${u.role}</span></td>
+        <td style="color:var(--text-dim);font-size:.78rem">${fmtDate(u.createdAt)}</td>
+        <td style="color:var(--text-dim)">${fmt(u.stats?.totalBets || 0)}€</td>
+        <td><div class="action-btns">
+          <button class="btn-sm" style="background:var(--bg4);color:var(--text-dim)" onclick="quickAdjust('${u.email}')">Solde</button>
+          ${u.role !== 'admin' ? `<button class="btn-sm btn-danger" onclick="banUser('${u._id}')">Ban</button>` : ''}
+        </div></td>
+      </tr>`).join('')}
+    </table>`;
+  } catch(e) { el.innerHTML = `<div class="empty"><p>Erreur: ${e.message}</p></div>`; }
+}
+
+function quickAdjust(email) {
+  document.getElementById('adjEmail').value = email;
+  document.getElementById('adjAmount').focus();
+}
+
+async function adjustBalance() {
+  const email = document.getElementById('adjEmail').value.trim();
+  const amount = parseFloat(document.getElementById('adjAmount').value);
+  const reason = document.getElementById('adjReason').value.trim() || 'Ajustement admin';
+  if(!email || isNaN(amount)) return showToast('Email et montant requis', 'error');
+  try {
+    await api('/api/admin/users/balance', 'POST', { email, amount, reason });
+    showToast(`Solde ajusté de ${amount > 0 ? '+' : ''}${fmt(amount)}€ ✓`, 'success');
+    document.getElementById('adjAmount').value = '';
+    loadUsers();
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+async function banUser(userId) {
+  showModal('🚫 Bannir le joueur', 'Désactiver ce compte définitivement ?', async () => {
+    try {
+      await api(`/api/admin/users/${userId}/ban`, 'POST');
+      showToast('Joueur banni', 'error');
+      loadUsers();
+    } catch(e) { showToast(e.message, 'error'); }
+  });
+}
+
+// ─── ALL TX ───────────────────────────────────────────────────────────────────
+async function loadAllTx(type='all') {
+  const el = document.getElementById('allTxList');
+  el.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  try {
+    const query = type === 'all' ? '' : `&type=${type}`;
+    const d = await api(`/api/admin/transactions?limit=100${query}`);
+    if(!d.transactions.length) { el.innerHTML = '<div class="empty"><p>Aucune transaction</p></div>'; return; }
+    el.innerHTML = `<table>
+      <tr><th>Date</th><th>Joueur</th><th>Type</th><th>Méthode</th><th>Montant</th><th>Statut</th></tr>
+      ${d.transactions.map(t => `
+      <tr>
+        <td style="color:var(--text-dim);font-size:.78rem">${fmtDate(t.createdAt)}</td>
+        <td>${t.userId?.email || '—'}</td>
+        <td style="text-transform:capitalize">${t.type}</td>
+        <td style="color:var(--text-dim)">${t.method || '—'}</td>
+        <td style="color:${t.amount>=0?'var(--green)':'var(--red)'};font-weight:600">${t.amount>=0?'+':''}${fmt(t.amount)}€</td>
+        <td><span class="badge ${t.status}">${t.status}</span></td>
+      </tr>`).join('')}
+    </table>`;
+  } catch(e) { el.innerHTML = `<div class="empty"><p>Erreur: ${e.message}</p></div>`; }
+}
+
+function filterAllTx(type, btn) {
+  btn.closest('.filters').querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  loadAllTx(type);
+}
+
+// ─── MODAL ────────────────────────────────────────────────────────────────────
+function showModal(title, text, onConfirm) {
+  document.getElementById('modalTitle').textContent = title;
+  document.getElementById('modalText').textContent = text;
+  document.getElementById('confirmModal').classList.add('open');
+  pendingAction = onConfirm;
+}
+document.getElementById('modalConfirm').onclick = async () => {
+  closeModal();
+  if(pendingAction) await pendingAction();
+  pendingAction = null;
+};
+function closeModal() { document.getElementById('confirmModal').classList.remove('open'); }
+
+// ─── UTILS ────────────────────────────────────────────────────────────────────
+function fmt(n) { return typeof n === 'number' ? n.toFixed(2) : '0.00'; }
+function fmtDate(d) {
+  if(!d) return '—';
+  const dt = new Date(d);
+  return dt.toLocaleDateString('fr-FR') + ' ' + dt.toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit'});
+}
+
+let toastTimer;
+function showToast(msg, type='success') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = `show ${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.className = '', 3000);
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+window.addEventListener('keydown', e => { if(e.key === 'Enter' && document.getElementById('loginScreen').style.display !== 'none') doLogin(); });
+
+if(TOKEN) {
+  // Verify token
+  api('/api/auth/me').then(d => {
+    if(d.role !== 'admin') return logout();
+    document.getElementById('adminEmail').textContent = d.email;
+    document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('adminApp').style.display = 'block';
+    loadDashboard();
+  }).catch(() => logout());
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Mines</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/game-base.css">
+<style>
+.mines-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; width:100%; max-width:420px; margin:0 auto 16px; }
+.tile {
+  aspect-ratio:1; border-radius:10px; border:1px solid var(--border);
+  background:rgba(201,168,76,0.06); cursor:pointer;
+  display:flex; align-items:center; justify-content:center;
+  font-size:1.5rem; transition:all 0.2s;
+}
+.tile:hover:not(.revealed):not(.disabled) { background:rgba(201,168,76,0.15); transform:scale(1.04); }
+.tile.revealed-gem { background:rgba(45,198,83,0.15); border-color:rgba(45,198,83,0.4); cursor:default; }
+.tile.revealed-mine { background:rgba(230,57,70,0.2); border-color:var(--red); cursor:default; }
+.tile.disabled { cursor:not-allowed; opacity:0.5; }
+.mult-bar { text-align:center; margin-bottom:12px; }
+.mult-bar span { font-family:'Cinzel',serif; font-size:1.8rem; color:var(--gold); }
+.mines-controls { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+</style>
+</head>
+<body>
+<div class="game-title">💎 Mines</div>
+<div class="game-subtitle">Évitez les mines, collectez les gemmes</div>
+
+<div class="bet-panel">
+  <div><label>Mise</label><input class="bet-input" type="number" id="bet" min="0.1" step="0.5" value="1"></div>
+  <div><label>Mines (1-24)</label><input class="bet-input" type="number" id="mine-count" min="1" max="24" value="5" style="width:70px"></div>
+  <div class="balance-tag">Solde : <span class="sdk-balance">0.00€</span></div>
+</div>
+
+<div class="mult-bar">Multiplicateur : <span id="curr-mult">1.00×</span></div>
+<div class="mines-controls">
+  <button class="btn-bet" id="start-btn" onclick="startGame()">DÉMARRER</button>
+  <button class="btn-bet" id="cashout-btn" disabled onclick="doCashout()" style="background:linear-gradient(135deg,#2dc653,#1a7a32);color:white">ENCAISSER</button>
+</div>
+<div id="result" class="result-toast result-idle">Démarrez une partie</div>
+<div class="mines-grid" id="grid"></div>
+
+<script src="/js/sdk.js"></script>
+<script>
+const TOTAL = 25;
+let mines = [], revealed = [], running = false, bet = 0, gemsFound = 0;
+
+function buildGrid() {
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  for (let i = 0; i < TOTAL; i++) {
+    const tile = document.createElement('div');
+    tile.className = 'tile';
+    tile.dataset.idx = i;
+    tile.textContent = '▪';
+    tile.onclick = () => clickTile(i);
+    grid.appendChild(tile);
+  }
+}
+
+function startGame() {
+  bet = parseFloat(document.getElementById('bet').value);
+  const mineCount = parseInt(document.getElementById('mine-count').value);
+  if (!bet || bet <= 0) return;
+  if (bet > CasinoSDK.getBalance()) { showResult('Solde insuffisant', false); return; }
+  if (mineCount < 1 || mineCount > 24) return;
+
+  // Generate mine positions
+  mines = [];
+  const positions = Array.from({length:TOTAL}, (_,i) => i);
+  for (let i = 0; i < mineCount; i++) {
+    const idx = Math.floor(Math.random() * positions.length);
+    mines.push(positions.splice(idx, 1)[0]);
+  }
+
+  revealed = [];
+  gemsFound = 0;
+  running = true;
+  buildGrid();
+  document.getElementById('start-btn').disabled = true;
+  document.getElementById('cashout-btn').disabled = false;
+  document.getElementById('result').className = 'result-toast result-idle';
+  document.getElementById('result').textContent = 'Choisissez une tuile...';
+  updateMult();
+}
+
+function calcMult(gems, totalMines) {
+  // Probability-based multiplier
+  const safeRemaining = TOTAL - totalMines;
+  let mult = 1;
+  for (let i = 0; i < gems; i++) {
+    mult *= (safeRemaining - i) / (TOTAL - totalMines - i);
+  }
+  return Math.max(1, (1 / mult) * 0.97); // 3% house edge
+}
+
+function updateMult() {
+  const mineCount = parseInt(document.getElementById('mine-count').value);
+  const m = calcMult(gemsFound, mineCount);
+  document.getElementById('curr-mult').textContent = m.toFixed(2) + '×';
+  return m;
+}
+
+function clickTile(idx) {
+  if (!running || revealed.includes(idx)) return;
+  revealed.push(idx);
+  const tile = document.querySelector(`[data-idx="${idx}"]`);
+
+  if (mines.includes(idx)) {
+    // Boom!
+    tile.textContent = '💣';
+    tile.className = 'tile revealed-mine';
+    revealAll();
+    running = false;
+    document.getElementById('cashout-btn').disabled = true;
+    document.getElementById('start-btn').disabled = false;
+    CasinoSDK.placeBet('mines', bet, 'lose', 0);
+    showResult(`💣 Mine ! Perdu ${bet.toFixed(2)}€`, false);
+  } else {
+    tile.textContent = '💎';
+    tile.className = 'tile revealed-gem';
+    gemsFound++;
+    const m = updateMult();
+    if (gemsFound === TOTAL - mines.length) {
+      doCashout(); // Auto cashout if all gems found
+    }
+  }
+}
+
+async function doCashout() {
+  if (!running) return;
+  running = false;
+  document.getElementById('cashout-btn').disabled = true;
+  document.getElementById('start-btn').disabled = false;
+  const m = parseFloat(document.getElementById('curr-mult').textContent);
+  const r = await CasinoSDK.placeBet('mines', bet, gemsFound > 0 ? 'win' : 'lose', gemsFound > 0 ? m : 0);
+  if (gemsFound > 0) showResult(`💰 Encaissé ${m.toFixed(2)}× — +${r.winAmount.toFixed(2)}€`, true);
+  else showResult('Rien trouvé', false);
+  revealAll();
+}
+
+function revealAll() {
+  for (let i = 0; i < TOTAL; i++) {
+    if (!revealed.includes(i)) {
+      const tile = document.querySelector(`[data-idx="${i}"]`);
+      if (mines.includes(i)) { tile.textContent='💣'; tile.className='tile revealed-mine'; }
+      else { tile.textContent='💎'; tile.className='tile disabled'; }
+    }
+  }
+}
+
+function showResult(msg, win) {
+  const r = document.getElementById('result');
+  r.textContent = msg;
+  r.className = 'result-toast ' + (win ? 'result-win' : 'result-lose');
+}
+
+buildGrid();
+</script>
+</body>
+</html>

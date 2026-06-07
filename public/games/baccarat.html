@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"><title>Baccarat</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/game-base.css">
+<style>
+.bac-table{background:radial-gradient(ellipse,#0a2a14,#05150a);border:2px solid var(--gold);border-radius:20px;padding:20px;max-width:520px;width:100%;margin:0 auto;}
+.bac-hand{display:flex;gap:8px;min-height:80px;flex-wrap:wrap;}
+.bac-card{width:52px;height:72px;border-radius:8px;background:white;color:#111;border:1px solid #ddd;display:flex;flex-direction:column;justify-content:space-between;padding:4px;font-size:0.9rem;font-weight:700;box-shadow:2px 3px 8px rgba(0,0,0,0.5);}
+.bac-card.red{color:#c0392b;}
+.score-label{font-size:0.7rem;color:var(--muted);margin-bottom:4px;}
+.bac-score{font-family:'Cinzel',serif;font-size:1.2rem;color:var(--gold);}
+.divider{height:1px;background:rgba(255,255,255,0.08);margin:12px 0;}
+.bet-options{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:12px;}
+.bac-bet{padding:10px 20px;border-radius:10px;border:1px solid var(--border);background:rgba(255,255,255,0.04);color:var(--text);font-family:'Cinzel',serif;font-size:0.82rem;cursor:pointer;transition:all 0.2s;}
+.bac-bet:hover,.bac-bet.sel{background:rgba(201,168,76,0.15);border-color:var(--gold);color:var(--gold);}
+</style>
+</head>
+<body>
+<div class="game-title">🃏 Baccarat</div>
+<div class="game-subtitle">Pariez sur le Joueur, la Banque, ou l'Égalité</div>
+<div class="bet-panel">
+  <div><label>Mise</label><input class="bet-input" type="number" id="bet" min="0.1" step="0.5" value="1"></div>
+  <div class="quick-bets"><button class="qb" onclick="b(1)">1€</button><button class="qb" onclick="b(5)">5€</button><button class="qb" onclick="b(10)">10€</button></div>
+  <div class="balance-tag">Solde : <span class="sdk-balance">0.00€</span></div>
+</div>
+<div class="bet-options">
+  <button class="bac-bet" data-t="player" onclick="selBet(this)">👤 Joueur ×2</button>
+  <button class="bac-bet" data-t="banker" onclick="selBet(this)">🏦 Banque ×1.95</button>
+  <button class="bac-bet" data-t="tie" onclick="selBet(this)">🤝 Égalité ×8</button>
+</div>
+<div id="result" class="result-toast result-idle">Choisissez et jouez</div>
+<div class="bac-table">
+  <div class="score-label">Joueur</div><div class="bac-hand" id="p-hand"></div><div class="bac-score" id="p-score">0</div>
+  <div class="divider"></div>
+  <div class="score-label">Banque</div><div class="bac-hand" id="b-hand"></div><div class="bac-score" id="b-score">0</div>
+</div>
+<button class="btn-bet" onclick="playBac()" style="display:block;margin:12px auto">JOUER</button>
+<script src="/js/sdk.js"></script>
+<script>
+const SUITS=['♠','♥','♦','♣'],RANKS=['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+let chosen=null;
+function b(v){document.getElementById('bet').value=v;}
+function selBet(el){document.querySelectorAll('.bac-bet').forEach(b=>b.classList.remove('sel'));el.classList.add('sel');chosen=el.dataset.t;}
+function newDeck(){const d=[];SUITS.forEach(s=>RANKS.forEach(r=>d.push({r,s})));return d.sort(()=>Math.random()-0.5);}
+function bacVal(r){if(['10','J','Q','K'].includes(r))return 0;if(r==='A')return 1;return parseInt(r);}
+function handVal(h){return h.reduce((s,c)=>s+bacVal(c.r),0)%10;}
+function isRed(c){return['♥','♦'].includes(c.s);}
+function renderCard(c){const el=document.createElement('div');el.className='bac-card'+(isRed(c)?' red':'');el.innerHTML=`<span>${c.r}${c.s}</span><span style="font-size:1.1rem;align-self:center">${c.s}</span><span style="transform:rotate(180deg)">${c.r}${c.s}</span>`;return el;}
+function renderHand(id,hand){const el=document.getElementById(id);el.innerHTML='';hand.forEach(c=>el.appendChild(renderCard(c)));}
+async function playBac(){
+  if(!chosen){showR('Choisissez un pari',null);return;}
+  const bet=parseFloat(document.getElementById('bet').value);
+  if(!bet||bet>CasinoSDK.getBalance()){showR('Solde insuffisant',false);return;}
+  const deck=newDeck();
+  let pHand=[deck.pop(),deck.pop()],bHand=[deck.pop(),deck.pop()];
+  let pV=handVal(pHand),bV=handVal(bHand);
+  // Third card rules (simplified)
+  if(pV<=5)pHand.push(deck.pop()),pV=handVal(pHand);
+  if(bV<=5)bHand.push(deck.pop()),bV=handVal(bHand);
+  renderHand('p-hand',pHand);renderHand('b-hand',bHand);
+  document.getElementById('p-score').textContent=pV;document.getElementById('b-score').textContent=bV;
+  let mult=0,outcome='lose',msg;
+  if(pV>bV){if(chosen==='player'){mult=2;outcome='win';}msg=`Joueur gagne (${pV} vs ${bV})`;}
+  else if(bV>pV){if(chosen==='banker'){mult=1.95;outcome='win';}msg=`Banque gagne (${bV} vs ${pV})`;}
+  else{if(chosen==='tie'){mult=8;outcome='win';}msg=`Égalité (${pV})`;}
+  const r=await CasinoSDK.placeBet('baccarat',bet,outcome,mult);
+  if(outcome==='win')showR(`${msg} — +${r.winAmount.toFixed(2)}€`,true);
+  else showR(`${msg} — Perdu`,false);
+}
+function showR(m,w){const r=document.getElementById('result');r.textContent=m;r.className='result-toast '+(w===true?'result-win':w===false?'result-lose':'result-idle');}
+</script>
+</body></html>

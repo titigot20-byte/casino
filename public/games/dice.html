@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"><title>Dés</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/game-base.css">
+<style>
+.dice-wrap{display:flex;gap:20px;justify-content:center;margin:16px 0;}
+.die{width:80px;height:80px;background:white;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:2.5rem;box-shadow:4px 6px 16px rgba(0,0,0,0.5);transition:all 0.3s;border:2px solid #ddd;}
+.die.rolling{animation:roll 0.1s infinite;}
+@keyframes roll{0%{transform:rotate(0)}50%{transform:rotate(10deg)}100%{transform:rotate(-10deg)}}
+.prediction{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:8px 0;}
+.pred-btn{padding:8px 16px;border-radius:8px;background:rgba(255,255,255,0.05);border:1px solid var(--border);color:var(--text);cursor:pointer;font-size:0.85rem;transition:all 0.2s;}
+.pred-btn:hover,.pred-btn.sel{background:rgba(201,168,76,0.15);border-color:var(--gold);color:var(--gold);}
+</style>
+</head>
+<body>
+<div class="game-title">🎲 Dés</div>
+<div class="game-subtitle">Prédisez le résultat des 2 dés</div>
+<div class="bet-panel">
+  <div><label>Mise</label><input class="bet-input" type="number" id="bet" min="0.1" step="0.5" value="1"></div>
+  <div class="quick-bets"><button class="qb" onclick="b(1)">1€</button><button class="qb" onclick="b(5)">5€</button><button class="qb" onclick="b(10)">10€</button></div>
+  <div class="balance-tag">Solde : <span class="sdk-balance">0.00€</span></div>
+</div>
+<div class="prediction">
+  <button class="pred-btn" data-type="low" onclick="sel(this)">Petit (2-6) ×2</button>
+  <button class="pred-btn" data-type="high" onclick="sel(this)">Grand (8-12) ×2</button>
+  <button class="pred-btn" data-type="seven" onclick="sel(this)">7 exact ×4</button>
+  <button class="pred-btn" data-type="double" onclick="sel(this)">Double ×6</button>
+</div>
+<div id="result" class="result-toast result-idle">Choisissez une prédiction</div>
+<div class="dice-wrap"><div class="die" id="d1">🎲</div><div class="die" id="d2">🎲</div></div>
+<div style="text-align:center;font-size:1.5rem;font-family:'Cinzel',serif;color:var(--gold);margin-bottom:12px;" id="total">-</div>
+<button class="btn-bet" onclick="roll()" style="display:block;margin:0 auto">LANCER</button>
+<script src="/js/sdk.js"></script>
+<script>
+const DICE_FACES=['⚀','⚁','⚂','⚃','⚄','⚅'];
+let chosen=null;
+function b(v){document.getElementById('bet').value=v;}
+function sel(el){document.querySelectorAll('.pred-btn').forEach(b=>b.classList.remove('sel'));el.classList.add('sel');chosen=el.dataset.type;}
+async function roll(){
+  if(!chosen){showR('Choisissez une prédiction',null);return;}
+  const bet=parseFloat(document.getElementById('bet').value);
+  if(!bet||bet>CasinoSDK.getBalance()){showR('Solde insuffisant',false);return;}
+  const d1=document.getElementById('d1'),d2=document.getElementById('d2');
+  d1.classList.add('rolling');d2.classList.add('rolling');
+  const iv=setInterval(()=>{d1.textContent=DICE_FACES[Math.floor(Math.random()*6)];d2.textContent=DICE_FACES[Math.floor(Math.random()*6)];},80);
+  await sleep(1000);clearInterval(iv);d1.classList.remove('rolling');d2.classList.remove('rolling');
+  const v1=Math.ceil(Math.random()*6),v2=Math.ceil(Math.random()*6),tot=v1+v2;
+  d1.textContent=DICE_FACES[v1-1];d2.textContent=DICE_FACES[v2-1];
+  document.getElementById('total').textContent=tot;
+  let mult=0;
+  if(chosen==='low'&&tot<=6)mult=2;
+  else if(chosen==='high'&&tot>=8)mult=2;
+  else if(chosen==='seven'&&tot===7)mult=4;
+  else if(chosen==='double'&&v1===v2)mult=6;
+  const r=await CasinoSDK.placeBet('dice',bet,mult>0?'win':'lose',mult);
+  if(mult>0)showR(`${tot} — ×${mult} +${r.winAmount.toFixed(2)}€`,true);
+  else showR(`${tot} — Perdu`,false);
+}
+function showR(m,w){const r=document.getElementById('result');r.textContent=m;r.className='result-toast '+(w===true?'result-win':w===false?'result-lose':'result-idle');}
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+</script>
+</body></html>

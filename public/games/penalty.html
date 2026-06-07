@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Penalty</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/game-base.css">
+<style>
+#field { width:100%;max-width:560px;height:320px;position:relative;background:linear-gradient(180deg,#1a4a1a 0%,#0d2e0d 100%);border-radius:16px;overflow:hidden;cursor:crosshair;border:1px solid var(--border); }
+.grass-line { position:absolute;bottom:0;left:0;right:0;height:1px;background:rgba(255,255,255,0.15); }
+/* Goal */
+.goal { position:absolute;top:30px;left:50%;transform:translateX(-50%);width:220px;height:130px;border:4px solid white;background:rgba(255,255,255,0.03); }
+.goal-net { position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 18px,rgba(255,255,255,0.08) 18px,rgba(255,255,255,0.08) 19px),repeating-linear-gradient(90deg,transparent,transparent 27px,rgba(255,255,255,0.08) 27px,rgba(255,255,255,0.08) 28px); }
+/* Keeper */
+#keeper { position:absolute;bottom:165px;left:50%;transform:translateX(-50%);width:40px;height:60px;transition:left 0.15s ease; }
+.keeper-body { width:40px;height:40px;background:#e63946;border-radius:8px;position:relative;display:flex;align-items:center;justify-content:center;font-size:1.2rem; }
+.keeper-legs { display:flex;gap:4px;margin-top:2px; }
+.keeper-leg { width:16px;height:20px;background:#1a3a8a;border-radius:0 0 4px 4px; }
+/* Ball */
+#ball { position:absolute;bottom:20px;left:50%;transform:translateX(-50%);width:28px;height:28px;background:white;border-radius:50%;border:2px solid #333;font-size:1rem;display:flex;align-items:center;justify-content:center;transition:all 0.5s cubic-bezier(.17,.67,.83,.67); }
+/* Zones */
+.zone-hint { position:absolute;top:30px;left:50%;transform:translateX(-50%);width:220px;height:130px;display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr;pointer-events:none;opacity:0;transition:opacity 0.3s; }
+.zone { border:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:center;font-size:0.65rem;color:rgba(255,255,255,0.3); }
+#field:hover .zone-hint { opacity:1; }
+</style>
+</head>
+<body>
+<div class="game-title">⚽ Penalty</div>
+<div class="game-subtitle">Cliquez dans le but — Le gardien choisit un côté au hasard</div>
+
+<div class="bet-panel">
+  <div>
+    <label>Mise</label>
+    <input class="bet-input" type="number" id="bet" min="0.1" step="0.5" value="1">
+  </div>
+  <div class="quick-bets">
+    <button class="qb" onclick="setBet(1)">1€</button>
+    <button class="qb" onclick="setBet(5)">5€</button>
+    <button class="qb" onclick="setBet(10)">10€</button>
+    <button class="qb" onclick="setBet(50)">50€</button>
+  </div>
+  <div class="balance-tag">Solde : <span class="sdk-balance">0.00€</span></div>
+  <span style="font-size:0.75rem;color:var(--gold)">×2 si goal</span>
+</div>
+
+<div id="result" class="result-toast result-idle">Cliquez dans le but pour tirer !</div>
+
+<div id="field">
+  <div class="goal"><div class="goal-net"></div></div>
+  <div class="zone-hint">
+    <div class="zone">H-G</div><div class="zone">H-C</div><div class="zone">H-D</div>
+    <div class="zone">B-G</div><div class="zone">B-C</div><div class="zone">B-D</div>
+  </div>
+  <div id="keeper">
+    <div class="keeper-body">🧤</div>
+    <div class="keeper-legs"><div class="keeper-leg"></div><div class="keeper-leg"></div></div>
+  </div>
+  <div id="ball">⚽</div>
+  <div class="grass-line"></div>
+</div>
+
+<script src="/js/sdk.js"></script>
+<script>
+let playing = false;
+const field = document.getElementById('field');
+const keeper = document.getElementById('keeper');
+const ball = document.getElementById('ball');
+const result = document.getElementById('result');
+
+function setBet(v) { document.getElementById('bet').value = v; }
+
+field.addEventListener('click', async e => {
+  if (playing) return;
+  const bet = parseFloat(document.getElementById('bet').value);
+  if (!bet || bet <= 0) return;
+  if (bet > CasinoSDK.getBalance()) { showResult('Solde insuffisant', false); return; }
+
+  playing = true;
+  const rect = field.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  const fieldW = rect.width;
+  const fieldH = rect.height;
+
+  // Determine shot zone (6 zones: left/center/right × top/bottom of goal)
+  const goalLeft = fieldW/2 - 110;
+  const goalRight = fieldW/2 + 110;
+  const goalTop = 30;
+  const goalBottom = 160;
+
+  // Animate ball to click position
+  ball.style.left = (x - 14) + 'px';
+  ball.style.bottom = (fieldH - y - 14) + 'px';
+  ball.style.transform = 'scale(0.6)';
+
+  // Keeper dives — picks a random side
+  const keeperSide = Math.random();
+  let keeperTargetLeft;
+  if (keeperSide < 0.4) keeperTargetLeft = '15%';
+  else if (keeperSide < 0.8) keeperTargetLeft = '85%';
+  else keeperTargetLeft = '50%';
+  keeper.style.left = keeperTargetLeft;
+
+  await sleep(500);
+
+  // Check if shot is in goal area
+  const inGoalH = x > goalLeft && x < goalRight;
+  const inGoalV = y > goalTop && y < goalBottom;
+  const inGoal = inGoalH && inGoalV;
+
+  // Check if keeper blocks
+  const keeperPixel = keeperSide < 0.4 ? fieldW*0.15 : keeperSide < 0.8 ? fieldW*0.85 : fieldW*0.5;
+  const keeperBlocks = inGoal && Math.abs(x - keeperPixel) < 80 && y > 80 && y < 165;
+
+  const goal = inGoal && !keeperBlocks;
+
+  const r = await CasinoSDK.placeBet('penalty', bet, goal ? 'win' : 'lose', 2);
+  showResult(goal ? `⚽ BUT ! +${r.winAmount.toFixed(2)}€` : keeperBlocks ? '🧤 Arrêté ! Perdu' : '❌ Raté ! Perdu', goal);
+
+  await sleep(1800);
+  // Reset
+  ball.style.left = '50%';
+  ball.style.bottom = '20px';
+  ball.style.transform = 'translateX(-50%)';
+  keeper.style.left = '50%';
+  playing = false;
+});
+
+function showResult(msg, win) {
+  result.textContent = msg;
+  result.className = 'result-toast ' + (win ? 'result-win' : 'result-lose');
+}
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+</script>
+</body>
+</html>

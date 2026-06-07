@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Roulette</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/game-base.css">
+<style>
+canvas { border-radius:50%; box-shadow:0 0 40px rgba(201,168,76,0.2); }
+.roulette-wrap { display:flex; gap:24px; flex-wrap:wrap; align-items:flex-start; justify-content:center; width:100%; max-width:620px; }
+.board { display:grid; gap:3px; }
+.board-row { display:flex; gap:3px; }
+.b-cell {
+  width:36px; height:36px; border-radius:5px;
+  display:flex; align-items:center; justify-content:center;
+  font-size:0.75rem; font-weight:600; cursor:pointer;
+  border:1px solid rgba(255,255,255,0.1); transition:all 0.15s;
+  position:relative;
+}
+.b-cell:hover { transform:scale(1.1); z-index:2; }
+.b-cell.red { background:#c0392b; }
+.b-cell.black { background:#1a1a1a; }
+.b-cell.green { background:#27ae60; }
+.b-cell.selected { box-shadow:0 0 0 2px var(--gold2); }
+.bet-chip { position:absolute;top:-8px;right:-8px;width:18px;height:18px;border-radius:50%;background:var(--gold);color:#000;font-size:0.6rem;font-weight:700;display:flex;align-items:center;justify-content:center; }
+.outside-bets { display:flex; flex-direction:column; gap:4px; }
+.out-btn { padding:8px 14px; border-radius:8px; background:rgba(255,255,255,0.06); border:1px solid var(--border); color:var(--text); font-size:0.8rem; cursor:pointer; transition:all 0.15s; white-space:nowrap; }
+.out-btn:hover { background:rgba(201,168,76,0.1); color:var(--gold); }
+.out-btn.selected { background:rgba(201,168,76,0.15); border-color:var(--gold); color:var(--gold); }
+.spin-area { text-align:center; }
+.ball-result { font-family:'Cinzel',serif; font-size:2rem; font-weight:900; margin:8px 0; color:var(--gold); }
+</style>
+</head>
+<body>
+<div class="game-title">🔴 Roulette</div>
+<div class="game-subtitle">Européenne — 37 numéros</div>
+
+<div class="bet-panel">
+  <div><label>Mise</label><input class="bet-input" type="number" id="bet" min="0.1" step="0.5" value="1"></div>
+  <div class="quick-bets">
+    <button class="qb" onclick="setBet(1)">1€</button>
+    <button class="qb" onclick="setBet(5)">5€</button>
+    <button class="qb" onclick="setBet(10)">10€</button>
+  </div>
+  <div class="balance-tag">Solde : <span class="sdk-balance">0.00€</span></div>
+</div>
+
+<div id="result" class="result-toast result-idle">Choisissez votre mise</div>
+<div class="roulette-wrap">
+  <div class="spin-area">
+    <canvas id="wheel" width="200" height="200"></canvas>
+    <div class="ball-result" id="ball-result">?</div>
+    <button class="btn-bet" id="spin-btn" onclick="spinWheel()" style="width:100%">LANCER</button>
+  </div>
+  <div>
+    <div class="board" id="board"></div>
+    <div class="outside-bets" style="margin-top:8px;flex-direction:row;flex-wrap:wrap;" id="outside">
+      <button class="out-btn" data-type="rouge" onclick="selectOut(this)">🔴 Rouge ×2</button>
+      <button class="out-btn" data-type="noir" onclick="selectOut(this)">⚫ Noir ×2</button>
+      <button class="out-btn" data-type="pair" onclick="selectOut(this)">Pair ×2</button>
+      <button class="out-btn" data-type="impair" onclick="selectOut(this)">Impair ×2</button>
+      <button class="out-btn" data-type="manque" onclick="selectOut(this)">1-18 ×2</button>
+      <button class="out-btn" data-type="passe" onclick="selectOut(this)">19-36 ×2</button>
+      <button class="out-btn" data-type="dz1" onclick="selectOut(this)">1-12 ×3</button>
+      <button class="out-btn" data-type="dz2" onclick="selectOut(this)">13-24 ×3</button>
+      <button class="out-btn" data-type="dz3" onclick="selectOut(this)">25-36 ×3</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/sdk.js"></script>
+<script>
+const RED = [1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36];
+let selectedNum = null, selectedOut = null, spinning = false;
+
+function setBet(v) { document.getElementById('bet').value = v; }
+
+// Build board
+const board = document.getElementById('board');
+// Row by row (european layout approx)
+const numbers = [];
+for (let col = 1; col <= 12; col++) {
+  numbers.push([col*3-2, col*3-1, col*3]);
+}
+// Zero
+const zeroRow = document.createElement('div');
+zeroRow.className = 'board-row';
+const z = document.createElement('div');
+z.className = 'b-cell green'; z.textContent = '0';
+z.onclick = () => selectNum(0, z);
+zeroRow.appendChild(z);
+board.appendChild(zeroRow);
+
+for (let row = 0; row < 12; row++) {
+  const rowEl = document.createElement('div');
+  rowEl.className = 'board-row';
+  for (let c = 0; c < 3; c++) {
+    const n = numbers[row][c];
+    const cell = document.createElement('div');
+    cell.className = 'b-cell ' + (RED.includes(n) ? 'red' : 'black');
+    cell.textContent = n;
+    cell.onclick = () => selectNum(n, cell);
+    rowEl.appendChild(cell);
+  }
+  board.appendChild(rowEl);
+}
+
+function selectNum(n, el) {
+  document.querySelectorAll('.b-cell.selected').forEach(c => c.classList.remove('selected'));
+  selectedNum = n; selectedOut = null;
+  el.classList.add('selected');
+  document.querySelectorAll('.out-btn.selected').forEach(b => b.classList.remove('selected'));
+}
+function selectOut(btn) {
+  document.querySelectorAll('.out-btn.selected').forEach(b => b.classList.remove('selected'));
+  document.querySelectorAll('.b-cell.selected').forEach(c => c.classList.remove('selected'));
+  selectedOut = btn.dataset.type; selectedNum = null;
+  btn.classList.add('selected');
+}
+
+// Wheel drawing
+const canvas = document.getElementById('wheel');
+const ctx = canvas.getContext('2d');
+const WHEEL_NUMS = [0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26];
+let wheelAngle = 0;
+
+function drawWheel(angle) {
+  const W = canvas.width, H = canvas.height, R = W/2 - 4;
+  const cx = W/2, cy = H/2;
+  ctx.clearRect(0,0,W,H);
+  const sliceAngle = (Math.PI*2) / WHEEL_NUMS.length;
+  WHEEL_NUMS.forEach((n, i) => {
+    const start = angle + i * sliceAngle;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, R, start, start + sliceAngle);
+    ctx.closePath();
+    ctx.fillStyle = n === 0 ? '#27ae60' : RED.includes(n) ? '#c0392b' : '#1a1a2e';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // Number
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(start + sliceAngle/2);
+    ctx.fillStyle = 'white';
+    ctx.font = 'bold 9px Outfit';
+    ctx.textAlign = 'center';
+    ctx.fillText(n, R*0.72, 3);
+    ctx.restore();
+  });
+  // Center
+  ctx.beginPath();
+  ctx.arc(cx, cy, 16, 0, Math.PI*2);
+  ctx.fillStyle = '#c9a84c';
+  ctx.fill();
+  // Arrow
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - R - 2);
+  ctx.lineTo(cx - 6, cy - R + 10);
+  ctx.lineTo(cx + 6, cy - R + 10);
+  ctx.closePath();
+  ctx.fillStyle = 'white';
+  ctx.fill();
+}
+drawWheel(0);
+
+async function spinWheel() {
+  if (spinning) return;
+  if (selectedNum === null && !selectedOut) { showResult('Choisissez une mise', false); return; }
+  const bet = parseFloat(document.getElementById('bet').value);
+  if (!bet || bet <= 0) return;
+  if (bet > CasinoSDK.getBalance()) { showResult('Solde insuffisant', false); return; }
+
+  spinning = true;
+  document.getElementById('spin-btn').disabled = true;
+  document.getElementById('ball-result').textContent = '...';
+
+  // Random result
+  const ballNum = Math.floor(Math.random() * 37);
+  const sliceAngle = (Math.PI*2) / WHEEL_NUMS.length;
+  const targetIdx = WHEEL_NUMS.indexOf(ballNum);
+  const targetAngle = -(targetIdx * sliceAngle) + Math.PI/2;
+  const spins = 5 + Math.random() * 3;
+  const finalAngle = targetAngle - spins * Math.PI * 2;
+
+  const startAngle = wheelAngle;
+  const duration = 3000;
+  const startTime = Date.now();
+
+  function animate() {
+    const t = Math.min((Date.now() - startTime) / duration, 1);
+    const ease = 1 - Math.pow(1 - t, 4);
+    wheelAngle = startAngle + (finalAngle - startAngle) * ease;
+    drawWheel(wheelAngle);
+    if (t < 1) { requestAnimationFrame(animate); return; }
+
+    // Determine win
+    wheelAngle = finalAngle;
+    const n = ballNum;
+    const isRed = RED.includes(n);
+    let mult = 0;
+
+    if (selectedNum !== null && selectedNum === n) mult = 36;
+    else if (selectedOut) {
+      if (selectedOut==='rouge' && isRed && n!==0) mult=2;
+      else if (selectedOut==='noir' && !isRed && n!==0) mult=2;
+      else if (selectedOut==='pair' && n>0 && n%2===0) mult=2;
+      else if (selectedOut==='impair' && n>0 && n%2!==0) mult=2;
+      else if (selectedOut==='manque' && n>=1 && n<=18) mult=2;
+      else if (selectedOut==='passe' && n>=19 && n<=36) mult=2;
+      else if (selectedOut==='dz1' && n>=1 && n<=12) mult=3;
+      else if (selectedOut==='dz2' && n>=13 && n<=24) mult=3;
+      else if (selectedOut==='dz3' && n>=25 && n<=36) mult=3;
+    }
+
+    document.getElementById('ball-result').textContent = n + (n===0?' 🟢': isRed?' 🔴':' ⚫');
+    CasinoSDK.placeBet('roulette', bet, mult>0?'win':'lose', mult).then(r => {
+      if (mult > 0) showResult(`${n} — ×${mult} → +${r.winAmount.toFixed(2)}€ !`, true);
+      else showResult(`${n} — Perdu ${bet.toFixed(2)}€`, false);
+    });
+
+    spinning = false;
+    document.getElementById('spin-btn').disabled = false;
+  }
+  requestAnimationFrame(animate);
+}
+
+function showResult(msg, win) {
+  const r = document.getElementById('result');
+  r.textContent = msg;
+  r.className = 'result-toast ' + (win ? 'result-win' : 'result-lose');
+}
+</script>
+</body>
+</html>

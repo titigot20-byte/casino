@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"><title>Bombe</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/game-base.css">
+<style>
+.bomb-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;max-width:320px;width:100%;margin:0 auto 16px;}
+.bomb-tile{aspect-ratio:1;border-radius:10px;background:rgba(255,255,255,0.05);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:1.8rem;cursor:pointer;transition:all 0.2s;}
+.bomb-tile:hover:not(.disabled){background:rgba(201,168,76,0.12);transform:scale(1.06);}
+.bomb-tile.revealed-safe{background:rgba(45,198,83,0.2);border-color:rgba(45,198,83,0.5);}
+.bomb-tile.revealed-bomb{background:rgba(230,57,70,0.25);border-color:var(--red);}
+.bomb-tile.disabled{cursor:default;}
+.countdown{font-family:'Cinzel',serif;font-size:2.5rem;color:var(--red);text-align:center;margin-bottom:8px;min-height:50px;}
+</style>
+</head>
+<body>
+<div class="game-title">💥 Bombe</div>
+<div class="game-subtitle">Désamorcez avant que la bombe n'explose !</div>
+<div class="bet-panel">
+  <div><label>Mise</label><input class="bet-input" type="number" id="bet" min="0.1" step="0.5" value="1"></div>
+  <div class="quick-bets"><button class="qb" onclick="b(1)">1€</button><button class="qb" onclick="b(5)">5€</button></div>
+  <div class="balance-tag">Solde : <span class="sdk-balance">0.00€</span></div>
+</div>
+<div class="countdown" id="countdown">💣</div>
+<div id="result" class="result-toast result-idle">Démarrez !</div>
+<div class="bomb-grid" id="bomb-grid"></div>
+<button class="btn-bet" onclick="startBomb()" style="display:block;margin:0 auto">💣 DÉMARRER</button>
+<script src="/js/sdk.js"></script>
+<script>
+const CELLS=16;let bomb_pos=null,clicked=[],timer=null,timeLeft=0,active=false,bet=0;
+function b(v){document.getElementById('bet').value=v;}
+function buildBombGrid(){
+  const g=document.getElementById('bomb-grid');g.innerHTML='';
+  for(let i=0;i<CELLS;i++){
+    const el=document.createElement('div');el.className='bomb-tile';el.textContent='❓';el.dataset.i=i;
+    el.onclick=()=>clickBombTile(i);g.appendChild(el);
+  }
+}
+function startBomb(){
+  bet=parseFloat(document.getElementById('bet').value);
+  if(!bet||bet>CasinoSDK.getBalance()){showR('Solde insuffisant',false);return;}
+  bomb_pos=Math.floor(Math.random()*CELLS);clicked=[];active=true;timeLeft=15;
+  buildBombGrid();startTimer();showR('Désamorcez la bombe !',null);
+}
+function startTimer(){
+  clearInterval(timer);
+  timer=setInterval(()=>{
+    timeLeft--;document.getElementById('countdown').textContent='⏱️ '+timeLeft+'s';
+    if(timeLeft<=0){clearInterval(timer);if(active){active=false;explode();}}
+  },1000);
+}
+async function clickBombTile(i){
+  if(!active||clicked.includes(i))return;
+  clicked.push(i);
+  const el=document.querySelector(`[data-i="${i}"]`);
+  if(i===bomb_pos){
+    el.textContent='💣';el.className='bomb-tile revealed-bomb';
+    clearInterval(timer);active=false;revealBombs();
+    await CasinoSDK.placeBet('bomb',bet,'lose',0);
+    showR(`💥 C'était la bombe ! Perdu`,false);
+  } else {
+    const remaining=CELLS-clicked.length;
+    const mult=parseFloat((1+clicked.length*0.4).toFixed(1));
+    el.textContent='✅';el.className='bomb-tile revealed-safe';
+    if(remaining===1){clearInterval(timer);active=false;const r=await CasinoSDK.placeBet('bomb',bet,'win',mult);showR(`🏆 Désamorcé ! ×${mult} +${r.winAmount.toFixed(2)}€`,true);}
+    else showR(`✅ Safe ! Encore ${remaining-1} cases...`,null);
+  }
+}
+async function explode(){
+  revealBombs();await CasinoSDK.placeBet('bomb',bet,'lose',0);showR('💥 BOOM ! Temps écoulé',false);
+  document.getElementById('countdown').textContent='💥';
+}
+function revealBombs(){document.querySelector(`[data-i="${bomb_pos}"]`).textContent='💣';}
+function showR(m,w){const r=document.getElementById('result');r.textContent=m;r.className='result-toast '+(w===true?'result-win':w===false?'result-lose':'result-idle');}
+buildBombGrid();
+</script>
+</body></html>

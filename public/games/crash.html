@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Crash</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/game-base.css">
+<style>
+canvas { border-radius:12px; background:#060810; }
+.mult-display { font-family:'Cinzel',serif; font-size:3rem; font-weight:900; margin:8px 0; text-align:center; transition:color 0.2s; }
+.mult-green { color:var(--green); }
+.mult-red { color:var(--red); }
+.mult-gold { color:var(--gold); }
+.cashout-btn { padding:12px 40px;border-radius:12px;border:none;background:linear-gradient(135deg,#2dc653,#1a7a32);color:white;font-family:'Cinzel',serif;font-size:1rem;font-weight:700;cursor:pointer;letter-spacing:0.1em;transition:all 0.2s; }
+.cashout-btn:hover:not(:disabled) { transform:translateY(-2px);box-shadow:0 8px 24px rgba(45,198,83,0.4); }
+.cashout-btn:disabled { opacity:0.4;cursor:not-allowed; }
+</style>
+</head>
+<body>
+<div class="game-title">📈 Crash</div>
+<div class="game-subtitle">Encaissez avant le crash !</div>
+
+<div class="bet-panel">
+  <div><label>Mise</label><input class="bet-input" type="number" id="bet" min="0.1" step="0.5" value="1"></div>
+  <div class="quick-bets">
+    <button class="qb" onclick="setBet(1)">1€</button>
+    <button class="qb" onclick="setBet(5)">5€</button>
+    <button class="qb" onclick="setBet(10)">10€</button>
+  </div>
+  <div class="balance-tag">Solde : <span class="sdk-balance">0.00€</span></div>
+</div>
+
+<div class="mult-display mult-gold" id="mult-display">1.00×</div>
+<div style="display:flex;gap:12px;margin-bottom:16px;align-items:center;">
+  <button class="btn-bet" id="start-btn" onclick="startGame()">LANCER</button>
+  <button class="cashout-btn" id="cashout-btn" disabled onclick="cashout()">ENCAISSER</button>
+</div>
+<div id="result" class="result-toast result-idle">Placez une mise et lancez !</div>
+<canvas id="c" width="560" height="260"></canvas>
+
+<script src="/js/sdk.js"></script>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let running = false, crashed = false, cashedOut = false;
+let mult = 1.0, crashAt = 1.0, interval, bet = 0;
+let points = [], animFrame;
+
+function setBet(v) { document.getElementById('bet').value = v; }
+
+function genCrash() {
+  // House edge ~5%, exponential distribution
+  const r = Math.random();
+  return Math.max(1.0, 0.95 / (1 - r));
+}
+
+async function startGame() {
+  if (running) return;
+  bet = parseFloat(document.getElementById('bet').value);
+  if (!bet || bet <= 0) return;
+  if (bet > CasinoSDK.getBalance()) { showResult('Solde insuffisant', false); return; }
+
+  running = true; crashed = false; cashedOut = false;
+  mult = 1.0;
+  crashAt = genCrash();
+  points = [];
+  document.getElementById('start-btn').disabled = true;
+  document.getElementById('cashout-btn').disabled = false;
+  document.getElementById('result').className = 'result-toast result-idle';
+  document.getElementById('result').textContent = 'En vol...';
+
+  const startTime = Date.now();
+
+  function tick() {
+    if (!running) return;
+    const elapsed = (Date.now() - startTime) / 1000;
+    mult = Math.pow(Math.E, 0.1 * elapsed) * 1.0;
+
+    const md = document.getElementById('mult-display');
+    md.textContent = mult.toFixed(2) + '×';
+    md.className = 'mult-display ' + (mult < 2 ? 'mult-gold' : mult < 5 ? 'mult-green' : 'mult-green');
+
+    points.push({ x: elapsed, y: mult });
+    drawChart();
+
+    if (mult >= crashAt && !cashedOut) {
+      doCrash();
+      return;
+    }
+    animFrame = requestAnimationFrame(tick);
+  }
+  animFrame = requestAnimationFrame(tick);
+}
+
+async function cashout() {
+  if (!running || cashedOut || crashed) return;
+  cashedOut = true;
+  cancelAnimationFrame(animFrame);
+  running = false;
+  document.getElementById('cashout-btn').disabled = true;
+  const r = await CasinoSDK.placeBet('crash', bet, 'win', parseFloat(mult.toFixed(2)));
+  showResult(`✅ Encaissé à ${mult.toFixed(2)}× ! +${r.winAmount.toFixed(2)}€`, true);
+  document.getElementById('mult-display').className = 'mult-display mult-green';
+  document.getElementById('start-btn').disabled = false;
+}
+
+async function doCrash() {
+  crashed = true; running = false;
+  cancelAnimationFrame(animFrame);
+  document.getElementById('cashout-btn').disabled = true;
+  document.getElementById('mult-display').className = 'mult-display mult-red';
+  document.getElementById('mult-display').textContent = '💥 CRASH ' + crashAt.toFixed(2) + '×';
+  const r = await CasinoSDK.placeBet('crash', bet, 'lose', 0);
+  showResult(`💥 Crash à ${crashAt.toFixed(2)}× — Perdu ${bet.toFixed(2)}€`, false);
+  document.getElementById('start-btn').disabled = false;
+}
+
+function drawChart() {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  if (points.length < 2) return;
+
+  const maxX = Math.max(points[points.length-1].x, 10);
+  const maxY = Math.max(points[points.length-1].y * 1.2, 3);
+  const pad = 40;
+
+  // Grid
+  ctx.strokeStyle = 'rgba(201,168,76,0.06)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 5; i++) {
+    const y = pad + (H - 2*pad) * i / 5;
+    ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
+  }
+
+  // Line
+  const grad = ctx.createLinearGradient(0, 0, W, 0);
+  grad.addColorStop(0, '#c9a84c');
+  grad.addColorStop(0.7, '#2dc653');
+  grad.addColorStop(1, crashed ? '#e63946' : '#2dc653');
+  ctx.strokeStyle = grad;
+  ctx.lineWidth = 2.5;
+  ctx.shadowColor = '#2dc653';
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  points.forEach((p, i) => {
+    const x = pad + (p.x / maxX) * (W - 2*pad);
+    const y = H - pad - ((p.y - 1) / (maxY - 1)) * (H - 2*pad);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Fill under
+  ctx.fillStyle = 'rgba(45,198,83,0.06)';
+  ctx.lineTo(pad + ((points[points.length-1].x) / maxX) * (W - 2*pad), H - pad);
+  ctx.lineTo(pad, H - pad);
+  ctx.closePath(); ctx.fill();
+}
+
+function showResult(msg, win) {
+  const r = document.getElementById('result');
+  r.textContent = msg;
+  r.className = 'result-toast ' + (win ? 'result-win' : 'result-lose');
+}
+</script>
+</body>
+</html>

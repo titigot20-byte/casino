@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Blackjack</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/game-base.css">
+<style>
+.table { background:radial-gradient(ellipse,#0e4020,#061408); border:2px solid var(--gold); border-radius:20px; padding:24px; max-width:580px; width:100%; margin:0 auto; }
+.hand-label { font-size:0.72rem; text-transform:uppercase; letter-spacing:0.1em; color:var(--muted); margin-bottom:8px; }
+.hand { display:flex; gap:6px; min-height:80px; flex-wrap:wrap; margin-bottom:4px; }
+.card {
+  width:56px; height:80px; border-radius:8px;
+  background:white; color:#111; border:1px solid #ddd;
+  display:flex; flex-direction:column; justify-content:space-between;
+  padding:4px; font-size:1rem; font-weight:700;
+  box-shadow:2px 3px 8px rgba(0,0,0,0.4);
+  animation:card-deal 0.25s ease;
+}
+@keyframes card-deal { from{transform:translateY(-20px) scale(0.8);opacity:0} to{transform:none;opacity:1} }
+.card.red { color:#c0392b; }
+.card.back { background:linear-gradient(135deg,#1a1a6e,#0d0d4a); color:white; font-size:1.4rem; align-items:center; justify-content:center; }
+.score { font-family:'Cinzel',serif; font-size:1.1rem; color:var(--gold); margin-bottom:12px; }
+.score.bust { color:var(--red); }
+.action-btns { display:flex; gap:8px; flex-wrap:wrap; }
+.act-btn { padding:10px 20px; border-radius:10px; border:none; font-family:'Cinzel',serif; font-size:0.82rem; font-weight:700; cursor:pointer; transition:all 0.2s; }
+.hit-btn { background:rgba(45,198,83,0.2);border:1px solid rgba(45,198,83,0.4);color:var(--green); }
+.stand-btn { background:rgba(230,57,70,0.2);border:1px solid rgba(230,57,70,0.4);color:var(--red); }
+.double-btn { background:rgba(201,168,76,0.15);border:1px solid var(--border);color:var(--gold); }
+.act-btn:disabled { opacity:0.4;cursor:not-allowed; }
+.divider { height:1px; background:rgba(255,255,255,0.08); margin:12px 0; }
+</style>
+</head>
+<body>
+<div class="game-title">🃏 Blackjack</div>
+<div class="game-subtitle">21 — Dealer s'arrête à 17</div>
+
+<div class="bet-panel">
+  <div><label>Mise</label><input class="bet-input" type="number" id="bet" min="0.1" step="0.5" value="1"></div>
+  <div class="quick-bets">
+    <button class="qb" onclick="setBet(1)">1€</button>
+    <button class="qb" onclick="setBet(5)">5€</button>
+    <button class="qb" onclick="setBet(10)">10€</button>
+  </div>
+  <div class="balance-tag">Solde : <span class="sdk-balance">0.00€</span></div>
+</div>
+
+<div id="result" class="result-toast result-idle">Nouvelle partie</div>
+<div class="table">
+  <div class="hand-label">Dealer</div>
+  <div class="hand" id="dealer-hand"></div>
+  <div class="score" id="dealer-score">?</div>
+  <div class="divider"></div>
+  <div class="hand-label">Vous</div>
+  <div class="hand" id="player-hand"></div>
+  <div class="score" id="player-score">0</div>
+  <div class="action-btns" id="actions">
+    <button class="act-btn" style="background:linear-gradient(135deg,var(--gold),#a07830);color:#0c0a06;font-family:'Cinzel',serif;padding:10px 28px;border-radius:10px;border:none;cursor:pointer;font-weight:700;" onclick="newGame()">NOUVELLE PARTIE</button>
+  </div>
+</div>
+
+<script src="/js/sdk.js"></script>
+<script>
+const SUITS = ['♠','♥','♦','♣'];
+const RANKS = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+let deck=[], playerHand=[], dealerHand=[], gameActive=false, bet=0, doubled=false;
+
+function setBet(v){document.getElementById('bet').value=v;}
+function newDeck(){deck=[];SUITS.forEach(s=>RANKS.forEach(r=>deck.push({s,r})));shuffle(deck);}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}}
+function draw(){return deck.pop();}
+function cardVal(c){if(['J','Q','K'].includes(c.r))return 10;if(c.r==='A')return 11;return parseInt(c.r);}
+function handVal(h){let v=h.reduce((s,c)=>s+cardVal(c),0);let aces=h.filter(c=>c.r==='A').length;while(v>21&&aces>0){v-=10;aces--;}return v;}
+function isRed(c){return['♥','♦'].includes(c.s);}
+function renderCard(c,hidden=false){
+  const el=document.createElement('div');
+  if(hidden){el.className='card back';el.textContent='🂠';return el;}
+  el.className='card'+(isRed(c)?' red':'');
+  el.innerHTML=`<span>${c.r}${c.s}</span><span style="font-size:1.3rem;align-self:center">${c.s}</span><span style="transform:rotate(180deg)">${c.r}${c.s}</span>`;
+  return el;
+}
+function renderHand(id,hand,hideSecond=false){
+  const el=document.getElementById(id);el.innerHTML='';
+  hand.forEach((c,i)=>el.appendChild(renderCard(c,hideSecond&&i===1)));
+}
+function updateScore(id,val,bust=false){
+  const el=document.getElementById(id);
+  el.textContent=val;
+  el.className='score'+(bust?' bust':'');
+}
+
+async function newGame(){
+  bet=parseFloat(document.getElementById('bet').value);
+  if(!bet||bet<=0)return;
+  if(bet>CasinoSDK.getBalance()){showResult('Solde insuffisant',false);return;}
+  newDeck();
+  playerHand=[draw(),draw()];
+  dealerHand=[draw(),draw()];
+  doubled=false;gameActive=true;
+  renderHand('player-hand',playerHand);
+  renderHand('dealer-hand',dealerHand,true);
+  updateScore('player-score',handVal(playerHand));
+  updateScore('dealer-score','?');
+  showResult('Votre tour',null);
+  setActions(true);
+  // Check natural blackjack
+  if(handVal(playerHand)===21){await stand();}
+}
+
+function setActions(active){
+  const acts=document.getElementById('actions');
+  if(!active){
+    acts.innerHTML='<button class="act-btn" style="background:linear-gradient(135deg,var(--gold),#a07830);color:#0c0a06;font-family:\'Cinzel\',serif;padding:10px 28px;border-radius:10px;border:none;cursor:pointer;font-weight:700;" onclick="newGame()">NOUVELLE PARTIE</button>';
+    return;
+  }
+  acts.innerHTML=`
+    <button class="act-btn hit-btn" onclick="hit()">TIRER</button>
+    <button class="act-btn stand-btn" onclick="stand()">RESTER</button>
+    <button class="act-btn double-btn" onclick="doubleDown()">DOUBLER</button>
+  `;
+}
+
+async function hit(){
+  if(!gameActive)return;
+  playerHand.push(draw());
+  renderHand('player-hand',playerHand);
+  const v=handVal(playerHand);
+  updateScore('player-score',v,v>21);
+  if(v>21){await endGame('bust');}
+  else if(v===21){await stand();}
+}
+
+async function doubleDown(){
+  if(!gameActive||doubled)return;
+  doubled=true;bet*=2;
+  playerHand.push(draw());
+  renderHand('player-hand',playerHand);
+  const v=handVal(playerHand);
+  updateScore('player-score',v,v>21);
+  if(v>21)await endGame('bust');
+  else await stand();
+}
+
+async function stand(){
+  if(!gameActive)return;
+  gameActive=false;
+  setActions(false);
+  // Reveal dealer
+  renderHand('dealer-hand',dealerHand);
+  let dv=handVal(dealerHand);
+  updateScore('dealer-score',dv);
+  await sleep(600);
+  // Dealer draws to 17
+  while(dv<17){
+    dealerHand.push(draw());
+    renderHand('dealer-hand',dealerHand);
+    dv=handVal(dealerHand);
+    updateScore('dealer-score',dv,dv>21);
+    await sleep(500);
+  }
+  await endGame(dv>21?'dealer-bust':null);
+}
+
+async function endGame(reason){
+  gameActive=false;setActions(false);
+  const pv=handVal(playerHand);const dv=handVal(dealerHand);
+  let outcome,mult;
+  if(reason==='bust'){outcome='lose';mult=0;showResult(`Bust (${pv}) — Perdu ${bet.toFixed(2)}€`,false);}
+  else if(reason==='dealer-bust'){outcome='win';mult=2;showResult(`Dealer Bust ! +${bet.toFixed(2)}€`,true);}
+  else if(pv>dv){outcome='win';mult=pv===21&&playerHand.length===2?2.5:2;showResult(pv===21&&playerHand.length===2?`♠ Blackjack ! +${(bet*1.5).toFixed(2)}€`:`${pv}>${dv} — +${bet.toFixed(2)}€`,true);}
+  else if(pv<dv){outcome='lose';mult=0;showResult(`${pv}<${dv} — Perdu ${bet.toFixed(2)}€`,false);}
+  else{outcome='win';mult=1;showResult(`Égalité — Remboursé`,null);}
+  await CasinoSDK.placeBet('blackjack',bet,outcome,mult);
+}
+
+function showResult(msg,win){
+  const r=document.getElementById('result');
+  r.textContent=msg;
+  r.className='result-toast '+(win===true?'result-win':win===false?'result-lose':'result-idle');
+}
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+</script>
+</body>
+</html>

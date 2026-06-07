@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Slots</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/game-base.css">
+<style>
+.slots-machine { background:linear-gradient(160deg,#1a1230,#0c0820); border:2px solid var(--gold); border-radius:20px; padding:24px; max-width:480px; width:100%; margin:0 auto 16px; box-shadow:0 0 40px rgba(201,168,76,0.15); }
+.reels { display:flex; gap:12px; justify-content:center; margin-bottom:20px; }
+.reel {
+  width:90px; height:90px; background:rgba(0,0,0,0.6);
+  border:2px solid var(--border); border-radius:12px;
+  display:flex; align-items:center; justify-content:center;
+  font-size:3rem; overflow:hidden; position:relative;
+}
+.reel-inner { transition:transform 0.05s linear; }
+.win-line { height:2px; background:var(--gold); margin:-2px 0; opacity:0; transition:opacity 0.3s; }
+.paytable { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:12px; }
+.pay-row { display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.03); border-radius:6px; padding:5px 10px; font-size:0.75rem; }
+.pay-mult { color:var(--gold); font-weight:600; }
+@keyframes spin-flash { 0%,100%{box-shadow:0 0 0 2px var(--gold)} 50%{box-shadow:0 0 16px 4px var(--gold2)} }
+.reel.winning { animation:spin-flash 0.4s 3; }
+</style>
+</head>
+<body>
+<div class="game-title">🎰 Slots</div>
+<div class="game-subtitle">Alignez les symboles pour gagner</div>
+
+<div class="bet-panel">
+  <div><label>Mise</label><input class="bet-input" type="number" id="bet" min="0.1" step="0.5" value="1"></div>
+  <div class="quick-bets">
+    <button class="qb" onclick="setBet(1)">1€</button>
+    <button class="qb" onclick="setBet(5)">5€</button>
+    <button class="qb" onclick="setBet(10)">10€</button>
+  </div>
+  <div class="balance-tag">Solde : <span class="sdk-balance">0.00€</span></div>
+</div>
+
+<div id="result" class="result-toast result-idle">Appuyez sur SPIN !</div>
+<div class="slots-machine">
+  <div class="reels">
+    <div class="reel" id="r0"><span class="reel-inner" id="ri0">🍒</span></div>
+    <div class="reel" id="r1"><span class="reel-inner" id="ri1">🍒</span></div>
+    <div class="reel" id="r2"><span class="reel-inner" id="ri2">🍒</span></div>
+  </div>
+  <button class="btn-bet" id="spin-btn" onclick="spin()" style="width:100%;font-size:1rem;padding:14px;letter-spacing:0.15em">🎰 SPIN</button>
+  <div class="paytable">
+    <div class="pay-row"><span>💎💎💎</span><span class="pay-mult">×100</span></div>
+    <div class="pay-row"><span>🔔🔔🔔</span><span class="pay-mult">×30</span></div>
+    <div class="pay-row"><span>⭐⭐⭐</span><span class="pay-mult">×15</span></div>
+    <div class="pay-row"><span>🍇🍇🍇</span><span class="pay-mult">×8</span></div>
+    <div class="pay-row"><span>🍋🍋🍋</span><span class="pay-mult">×5</span></div>
+    <div class="pay-row"><span>🍒🍒🍒</span><span class="pay-mult">×3</span></div>
+    <div class="pay-row"><span>Paire</span><span class="pay-mult">×1.5</span></div>
+  </div>
+</div>
+
+<script src="/js/sdk.js"></script>
+<script>
+const SYMBOLS = ['🍒','🍋','🍇','⭐','🔔','💎'];
+const WEIGHTS = [30, 25, 20, 12, 8, 5]; // rarities
+const PAYOUTS = { '💎💎💎':100,'🔔🔔🔔':30,'⭐⭐⭐':15,'🍇🍇🍇':8,'🍋🍋🍋':5,'🍒🍒🍒':3 };
+let spinning = false;
+
+function setBet(v) { document.getElementById('bet').value = v; }
+
+function weightedRandom() {
+  const total = WEIGHTS.reduce((a,b) => a+b, 0);
+  let r = Math.random() * total;
+  for (let i = 0; i < SYMBOLS.length; i++) {
+    r -= WEIGHTS[i];
+    if (r <= 0) return SYMBOLS[i];
+  }
+  return SYMBOLS[0];
+}
+
+async function spin() {
+  if (spinning) return;
+  const bet = parseFloat(document.getElementById('bet').value);
+  if (!bet || bet <= 0) return;
+  if (bet > CasinoSDK.getBalance()) { showResult('Solde insuffisant', false); return; }
+
+  spinning = true;
+  document.getElementById('spin-btn').disabled = true;
+  document.querySelectorAll('.reel').forEach(r => r.classList.remove('winning'));
+
+  // Spin animation
+  const finalSymbols = [weightedRandom(), weightedRandom(), weightedRandom()];
+  const spinDurations = [800, 1100, 1400];
+
+  for (let i = 0; i < 3; i++) {
+    animateReel(i, spinDurations[i], finalSymbols[i]);
+  }
+
+  await sleep(1600);
+
+  // Calculate result
+  const key = finalSymbols.join('');
+  const tripleKey = finalSymbols[0] === finalSymbols[1] && finalSymbols[1] === finalSymbols[2] ? key : null;
+  const pair = finalSymbols[0] === finalSymbols[1] || finalSymbols[1] === finalSymbols[2] || finalSymbols[0] === finalSymbols[2];
+
+  let mult = 0;
+  if (tripleKey && PAYOUTS[tripleKey]) mult = PAYOUTS[tripleKey];
+  else if (pair) mult = 1.5;
+
+  const win = mult > 0;
+  const r = await CasinoSDK.placeBet('slots', bet, win ? 'win' : 'lose', mult);
+
+  if (win) {
+    document.querySelectorAll('.reel').forEach(r => r.classList.add('winning'));
+    showResult(`🎰 ${mult}× — +${r.winAmount.toFixed(2)}€ !`, true);
+  } else {
+    showResult(`Rien... Réessayez !`, false);
+  }
+
+  spinning = false;
+  document.getElementById('spin-btn').disabled = false;
+}
+
+function animateReel(idx, duration, finalSymbol) {
+  const el = document.getElementById('ri' + idx);
+  const startTime = Date.now();
+  const interval = setInterval(() => {
+    el.textContent = SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
+    if (Date.now() - startTime >= duration) {
+      clearInterval(interval);
+      el.textContent = finalSymbol;
+    }
+  }, 80);
+}
+
+function showResult(msg, win) {
+  const r = document.getElementById('result');
+  r.textContent = msg;
+  r.className = 'result-toast ' + (win ? 'result-win' : 'result-lose');
+}
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+</script>
+</body>
+</html>
